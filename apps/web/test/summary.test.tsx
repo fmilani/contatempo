@@ -59,7 +59,11 @@ test("a day's header shows its labels as dots only while collapsed, most time fi
   )
   const toggle = screen.getByRole("button", { expanded: true })
   const day = toggle.closest("[data-day]") as HTMLElement
-  const dots = () => [...day.querySelectorAll<HTMLElement>(".day-label-dot")].map((dot) => dot.title)
+  // The label shown by name, then those shown as dots.
+  const dots = () => [
+    ...[...day.querySelectorAll(".day-label-name")].map((name) => name.textContent),
+    ...[...day.querySelectorAll<HTMLElement>(".day-label-dot")].map((dot) => dot.title),
+  ]
 
   expect(day.querySelector(".day-count")).toBeNull()
   expect(day.textContent).not.toMatch(/entr(y|ies)/)
@@ -73,7 +77,7 @@ test("a day's header shows its labels as dots only while collapsed, most time fi
     .split(" ")
     .map((id) => document.getElementById(id)?.textContent)
     .join(" ")
-  expect(description).toBe("1h 15m tracked, hidden, labels Admin, Work")
+  expect(description).toBe("1h 15m tracked, entries hidden, labelled Admin and Work")
 
   await user.click(toggle)
   expect(dots()).toEqual([])
@@ -123,4 +127,34 @@ test("without any time, the summary has no bar and nothing to expand", () => {
   expect(summary.getByText("0 entries")).toBeTruthy()
   expect(summary.queryByRole("button", { name: "By label" })).toBeNull()
   expect(summary.queryByRole("img")).toBeNull()
+})
+
+test("a collapsed day names its top label, shows a few more as dots, and counts the rest", async () => {
+  const user = userEvent.setup()
+  const labels: Label[] = Array.from({ length: 7 }, (_, index) => ({
+    id: `l${index}`,
+    name: `Label ${index}`,
+    color: "#2563eb",
+  }))
+  // One entry per label, each longer than the next, so they rank in order.
+  const entries: Entry[] = labels.map((label, index) => ({
+    id: `e${index}`,
+    description: "",
+    labelIds: [label.id],
+    startedAt: `2026-11-22T${String(8 + index).padStart(2, "0")}:00:00Z`,
+    endedAt: `2026-11-22T${String(8 + index).padStart(2, "0")}:${String(50 - index * 5).padStart(2, "0")}:00Z`,
+  }))
+  render(<EntryList entries={entries} labels={labels} />)
+  await user.click(screen.getByRole("button", { expanded: true }))
+
+  const header = screen.getByRole("button", { expanded: false })
+  // The top label by name, so the day reads without telling colors apart.
+  expect(header.querySelector(".day-label-name")?.textContent).toBe("Label 0")
+  // Then three more as dots, and +3 for the rest: no dot is ever cut off.
+  expect([...header.querySelectorAll<HTMLElement>(".day-label-dot")].map((dot) => dot.title)).toEqual([
+    "Label 1",
+    "Label 2",
+    "Label 3",
+  ])
+  expect(header.querySelector(".day-label-more")?.textContent).toBe("+3")
 })

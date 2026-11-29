@@ -496,6 +496,23 @@ function dayLabels(entries: Entry[], byId: Map<string, Label>, now?: number) {
     .map(([id]) => byId.get(id)!)
 }
 
+// How many labels a collapsed day's header shows, the first by name and the rest as dots, before
+// the others are counted as +N. Few enough to fit beside a short date on a small phone.
+const MAX_DAY_DOTS = 4
+
+const listFormat = new Intl.ListFormat(undefined, { style: "long", type: "conjunction" })
+
+// What screen readers hear for a day, after its date: its total, and while collapsed, that its
+// entries are hidden and which labels they have.
+function dayDescription(total: number, open: boolean, labels: Label[]) {
+  const tracked = `${formatDuration(total)} tracked`
+  if (open) return tracked
+  const names = labels.map((label) => label.name)
+  return names.length > 0
+    ? `${tracked}, entries hidden, labelled ${listFormat.format(names)}`
+    : `${tracked}, entries hidden`
+}
+
 function groupByDay(entries: Entry[]) {
   const days = new Map<string, Entry[]>()
   for (const entry of entries) {
@@ -601,7 +618,8 @@ function EntryList({
         const total = dayEntries.reduce((sum, entry) => sum + durationOf(entry, now), 0)
         // A collapsed day shows its labels as dots, since its entries are hidden.
         const hiddenLabels = open ? [] : dayLabels(dayEntries, byId, now)
-        const labelNames = hiddenLabels.map((label) => label.name).join(", ")
+        const shownDots = hiddenLabels.slice(0, MAX_DAY_DOTS)
+        const moreLabels = hiddenLabels.length - shownDots.length
         return (
           <TimelineItem key={key} value={key} className="day-item" data-day={key}>
             <TimelineMarker />
@@ -629,12 +647,23 @@ function EntryList({
                   </time>
                   <ChevronDownIcon />
                   {hiddenLabels.length > 0 ? (
+                    // The label with the most time is named, so the day reads without telling
+                    // colors apart; the rest are dots, then +N for any past the first few.
                     <span aria-hidden="true" className="day-labels">
-                      {hiddenLabels.map((label) => (
+                      <span className="day-label-top">
+                        <LabelDot color={hiddenLabels[0].color} />
+                        <span className="day-label-name">{hiddenLabels[0].name}</span>
+                      </span>
+                      {shownDots.slice(1).map((label) => (
                         <span key={label.id} title={label.name} className="day-label-dot">
                           <LabelDot color={label.color} />
                         </span>
                       ))}
+                      {moreLabels > 0 ? <span className="day-label-more">+{moreLabels}</span> : null}
+                      {/* Phones have room for the name and a count only: every other label is +N. */}
+                      {hiddenLabels.length > 1 ? (
+                        <span className="day-label-more-narrow">+{hiddenLabels.length - 1}</span>
+                      ) : null}
                     </span>
                   ) : null}
                   <span
@@ -646,7 +675,7 @@ function EntryList({
                 </CollapsibleTrigger>
               </TimelineTitle>
               <TimelineDescription className="sr-only">
-                {`${formatDuration(total)} tracked${open ? "" : ", hidden"}${labelNames ? `, labels ${labelNames}` : ""}`}
+                {dayDescription(total, open, hiddenLabels)}
               </TimelineDescription>
               <CollapsiblePanel className="day-panel">
                 <ul className="day-entries">

@@ -1592,9 +1592,11 @@ test("the whole day header is the button: pressing its total or its dots toggles
 
   await user.click(within(day).getByText("2h 00m"))
   expect(toggle.getAttribute("aria-expanded")).toBe("false")
-  // Collapsed, the day's labels show as dots in the button, and pressing one opens it again.
+  // Collapsed, the day's labels show in the button: the top one by name, then dots. Pressing
+  // either opens it again.
+  expect(toggle.querySelector(".day-label-name")?.textContent).toBe("Work")
   const dots = [...toggle.querySelectorAll<HTMLElement>(".day-label-dot")]
-  expect(dots.map((dot) => dot.title)).toEqual(["Work", "Admin"])
+  expect(dots.map((dot) => dot.title)).toEqual(["Admin"])
   await user.click(dots[0])
   expect(toggle.getAttribute("aria-expanded")).toBe("true")
 })

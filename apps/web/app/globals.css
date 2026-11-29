@@ -901,28 +901,66 @@ a[data-slot="button"] {
   }
 }
 
-/* The date gives way first, so the count and total stay readable and the date shortens. */
+/* The date keeps its length: a collapsed day's top label name shortens instead. Phones show the
+   short date, so it always fits beside the labels and the total. */
 .day-date {
+  flex-shrink: 0;
+}
+
+/* A collapsed day's labels after the chevron: the one with the most time by name, then dots, then
+   +N. The name gives way first, shortening with an ellipsis; the dots and +N never shrink, so
+   none is cut in half. */
+.day-labels {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-width: 0;
+  /* 0.5rem from the chevron: the gap plus this. */
+  margin-inline-start: 0.125rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--ui-muted-foreground);
+}
+
+.day-label-top {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+  min-width: 0;
+}
+
+.day-label-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* A collapsed day's labels, as dots after the chevron. They give way before the total, and a day
-   with more labels than fit shows as many as fit. */
-.day-labels {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-  overflow: hidden;
-  /* 0.5rem from the chevron: the gap plus this. */
-  margin-inline-start: 0.125rem;
-}
-
-.day-label-dot {
+.day-label-dot,
+.day-label-more {
   display: flex;
   flex-shrink: 0;
+}
+
+.day-label-more,
+.day-label-more-narrow {
+  font-variant-numeric: tabular-nums;
+}
+
+.day-label-more-narrow {
+  display: none;
+  flex-shrink: 0;
+}
+
+/* Phones: the top label's name and +N for the rest, so the name has room to be read. */
+@media (max-width: 30rem) {
+  .day-label-dot,
+  .day-label-more {
+    display: none;
+  }
+
+  .day-label-more-narrow {
+    display: flex;
+  }
 }
 
 .day-total {

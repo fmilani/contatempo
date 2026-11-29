@@ -5,6 +5,7 @@ import { OverlayHost } from "@ui-sdk/react/overlays"
 import { useState } from "react"
 import { expect, test, vi } from "vitest"
 import { HistoryView, RECENT_DAYS, TimerView } from "@/components/tracker"
+import { RECENT_PAGE } from "@/components/use-tracker"
 import { emptyHistoryQuery, type HistoryQuery } from "@/lib/history-query"
 import type { Entry, Label } from "@/lib/api"
 import { createFakeApi } from "./fake-api"
@@ -512,6 +513,50 @@ test("a timer started today makes today a recent day, and Stop doesn't change th
   release()
   await waitFor(() => expect(screen.getByRole("button", { name: /^Change description of Now at/ })).toBeTruthy())
   expect(shownTasks()).toEqual(["Now", "Task 4", "Task 3"])
+})
+
+// Recent should cost one request for its entries, and edits that keep its days shouldn't read again.
+test("Recent loads its days with one request when the newest entries cover them", async () => {
+  const fake = createFakeApi({ labels: [], entries: spread })
+  const listEntries = vi.spyOn(fake.api, "listEntries")
+  render(<TimerView api={fake.api} />)
+  await screen.findByRole("heading", { name: "Recent" })
+  await waitFor(() => expect(shownTasks()).toEqual(["Task 4", "Task 3", "Task 2", "Task 1"]))
+
+  expect(listEntries).toHaveBeenCalledTimes(1)
+  expect(listEntries.mock.calls[0][0]).toMatchObject({ limit: RECENT_PAGE })
+})
+
+test("a day busier than one page still shows whole, by looking for where the days start", async () => {
+  // More entries on the newest day than one request holds, then one on an older day.
+  const busy: Entry[] = Array.from({ length: RECENT_PAGE + 5 }, (_, index) => ({
+    id: `b${index}`,
+    description: `Busy ${index}`,
+    labelIds: [],
+    startedAt: at(20, 8, 0, index),
+    endedAt: at(20, 8, 0, index + 1),
+  }))
+  const older: Entry = { ...spread[0], id: "old", description: "Older day", startedAt: at(18, 9), endedAt: at(18, 10) }
+  await setup({ labels: [], entries: [...busy, older] })
+
+  await waitFor(() => expect(recent().getAllByText(/^Busy \d+$/)).toHaveLength(RECENT_PAGE + 5))
+  expect(recent().getByText("Older day")).toBeTruthy()
+})
+
+test("editing an entry within its day doesn't read Recent again", async () => {
+  const { user, api } = await setup({ labels: [], entries: spread })
+  const listEntries = vi.spyOn(api, "listEntries")
+
+  await user.click(descriptionOf("Task 3"))
+  await user.keyboard(" done{Enter}")
+  await deleteRow(user, "Task 4")
+  // Let the writes reach the server, and any read they'd start.
+  await new Promise((resolve) => setTimeout(resolve, 50))
+
+  // Task 3 is still on its day, and Task 4's day still has Task 3: nothing to fetch.
+  expect(listEntries).not.toHaveBeenCalled()
+  expect(descriptionOf("Task 3 done")).toBeTruthy()
+  expect(recent().queryByText("Task 4")).toBeNull()
 })
 
 test("the history page opens with the filters from its URL", async () => {
@@ -1515,4 +1560,20 @@ test("a label used twice in a description is on the entry once", async () => {
       labelIds: ["admin"],
     })
   )
+})
+
+test("an entry moved off a recent day it was alone on brings the next older day in", async () => {
+  const { renderHook } = await import("@testing-library/react")
+  const { useTracker } = await import("@/components/use-tracker")
+  // Nov 1 (Task 0), Nov 3 (Tasks 1, 2), Nov 5 (Task 3 alone).
+  const fake = createFakeApi({ labels: [], entries: spread.slice(0, 4) })
+  const query = { range: null, labelIds: [], days: RECENT_DAYS }
+  const { result } = renderHook(() => useTracker(fake.api, query))
+  await waitFor(() => expect(result.current.entries?.map((entry) => entry.id)).toEqual(["d3", "d2", "d1"]))
+
+  // Task 3 moves back to Oct 30, leaving Nov 5 empty: Nov 3 and Nov 1 are the recent days now.
+  const moved = { ...spread[3], startedAt: at(-1, 9), endedAt: at(-1, 10) }
+  act(() => result.current.saveEntry(moved, false))
+
+  await waitFor(() => expect(result.current.entries?.map((entry) => entry.id)).toEqual(["d2", "d1", "d0"]))
 })

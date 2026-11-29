@@ -3,7 +3,7 @@
 import { toast } from "@ui-sdk/react/toast"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { LABEL_COLORS, matchesFilter, OfflineError, type Api, type Entry, type Label } from "@/lib/api"
-import { keepRecentDays, rangeToInstants, startOfDay, type DayRange } from "@/lib/time"
+import { dateKey, keepRecentDays, rangeToInstants, startOfDay, type DayRange } from "@/lib/time"
 
 type Data = { labels: Label[]; running: Entry | null; entries: Entry[] | null }
 
@@ -19,14 +19,23 @@ const byNewest = (a: Entry, b: Entry) =>
 
 const byName = (a: Label, b: Label) => a.name.localeCompare(b.name)
 
-// The finished entries of the `days` most recent local days that have any. Each step asks for the
-// newest entry before the earliest day found so far, so it's one small request per day, then the list.
+// How many of the newest entries Recent asks for first: enough to hold two days almost always.
+export const RECENT_PAGE = 50
+
+// The finished entries of the `days` most recent local days that have any. One request for the
+// newest entries usually covers them: when an older entry comes after the kept days, or there are
+// no more entries, those days are whole. Only when the page ends inside them (a very busy day)
+// does it look for where the days start, one small request per day, then lists them.
 async function listRecentDays(api: Api, days: number) {
+  const newest = await api.listEntries({ labelIds: [], limit: RECENT_PAGE })
+  const kept = keepRecentDays(newest, days)
+  if (newest.length < RECENT_PAGE || kept.length < newest.length) return kept
+
   let from: string | undefined
   for (let day = 0; day < days; day++) {
-    const [newest] = await api.listEntries({ to: from, labelIds: [], limit: 1 })
-    if (!newest) break
-    from = startOfDay(newest.startedAt)
+    const [latest] = await api.listEntries({ to: from, labelIds: [], limit: 1 })
+    if (!latest) break
+    from = startOfDay(latest.startedAt)
   }
   return from ? api.listEntries({ from, labelIds: [] }) : []
 }
@@ -124,6 +133,19 @@ function useTracker(api: Api, { range, labelIds = noLabels, days }: TrackerQuery
     const sorted = [...rest, entry].sort(byNewest)
     return days ? keepRecentDays(sorted, days) : sorted
   }
+  // Whether removing `id` from the list empties its day, so Recent must read again for an older
+  // day to take its place. Changes inside a day, or that only add, keep the list right by
+  // themselves: place() inserts and trims it.
+  const leavesDayEmpty = (id: string, nextStartedAt?: string) => {
+    if (days === undefined) return false
+    const listed = dataRef.current.entries?.find((entry) => entry.id === id)
+    if (!listed) return false
+    const day = dateKey(new Date(listed.startedAt))
+    if (nextStartedAt && dateKey(new Date(nextStartedAt)) === day) return false
+    return !dataRef.current.entries?.some(
+      (entry) => entry.id !== id && dateKey(new Date(entry.startedAt)) === day
+    )
+  }
   const stopRunning = (current: Data, at: string): Data =>
     current.running
       ? { ...current, running: null, entries: place(current.entries, { ...current.running, endedAt: at }) }
@@ -183,26 +205,28 @@ function useTracker(api: Api, { range, labelIds = noLabels, days }: TrackerQuery
     },
 
     saveEntry(entry: Entry, create: boolean) {
+      const reread = !create && leavesDayEmpty(entry.id, entry.startedAt)
       mutate(
         (current) =>
           entry.endedAt === null
             ? { ...current, running: entry }
             : { ...current, entries: place(current.entries, entry) },
         () => api.saveEntry(entry, create),
-        // New times can empty a recent day, so an older one takes its place.
-        days !== undefined
+        // New times that move an entry off a recent day can empty it: an older one takes its place.
+        reread
       )
     },
 
     deleteEntry(id: string) {
+      const reread = leavesDayEmpty(id)
       mutate(
         (current) => ({
           ...current,
           entries: current.entries?.filter((entry) => entry.id !== id) ?? null,
         }),
         () => api.deleteEntry(id),
-        // Recent reads again, so an older day takes the place of one the delete emptied.
-        days !== undefined
+        // Recent reads again when the delete empties a day, so an older day takes its place.
+        reread
       )
     },
   }

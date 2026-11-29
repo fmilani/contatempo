@@ -1600,3 +1600,63 @@ test("the whole day header is the button: pressing its total or its dots toggles
   await user.click(dots[0])
   expect(toggle.getAttribute("aria-expanded")).toBe("true")
 })
+
+// The History page starts with what the server read: no loading text, and only the running timer
+// is read in the browser.
+test("History starts with the server's data, and reads only the running timer itself", async () => {
+  const { filterKey } = await import("@/lib/history-query")
+  const fake = createFakeApi({ labels: [work, admin], entries: [...entries, runningSince(10)] })
+  const listEntries = vi.spyOn(fake.api, "listEntries")
+  const listLabels = vi.spyOn(fake.api, "listLabels")
+  const getRunning = vi.spyOn(fake.api, "getRunning")
+  const finished = entries.filter((entry) => entry.endedAt !== null)
+  const initial = { filterKey: filterKey(undefined, undefined, []), labels: [work, admin], entries: finished }
+
+  render(<HistoryView api={fake.api} query={emptyHistoryQuery} onQueryChange={() => {}} initial={initial} />)
+
+  // On the first render, before any request answers.
+  expect(screen.queryByText("Loading entries…")).toBeNull()
+  expect(screen.getByText("Invoices")).toBeTruthy()
+  await waitFor(() => expect(screen.getByText("Live work")).toBeTruthy())
+  expect(getRunning).toHaveBeenCalledTimes(1)
+  expect(listEntries).not.toHaveBeenCalled()
+  expect(listLabels).not.toHaveBeenCalled()
+})
+
+test("server data for other filters, like days read before the time zone was known, isn't used", async () => {
+  const { filterKey } = await import("@/lib/history-query")
+  const fake = createFakeApi({ labels: [work, admin], entries })
+  const listEntries = vi.spyOn(fake.api, "listEntries")
+  const query = { range: ["2026-11-10", "2026-11-10"] as [string, string], labelIds: [] }
+  // The same day, read as UTC instants rather than the browser's own.
+  const initial = { filterKey: filterKey("2026-11-10T00:00:00.000Z", "2026-11-11T00:00:00.000Z", []), labels: [], entries: [] }
+
+  render(<HistoryView api={fake.api} query={query} onQueryChange={() => {}} initial={initial} />)
+
+  await waitFor(() => expect(listEntries).toHaveBeenCalled())
+  expect(await screen.findByText("Invoices")).toBeTruthy()
+})
+
+test("once a run of writes reaches the server, the page says so, to clear cached pages", async () => {
+  const fake = createFakeApi({ labels: [work, admin], entries })
+  const settled = vi.fn()
+  const user = userEvent.setup()
+  render(
+    <>
+      <HistoryView api={fake.api} query={emptyHistoryQuery} onQueryChange={() => {}} onWritesSettled={settled} />
+      <OverlayHost />
+    </>
+  )
+  await screen.findByText("Invoices")
+  const release = fake.hold()
+  await user.click(descriptionOf("Invoices"))
+  await user.keyboard(" sent{Enter}")
+  await user.click(descriptionOf("Planning"))
+  await user.keyboard(" done{Enter}")
+  expect(settled).not.toHaveBeenCalled()
+
+  release()
+  // Once for the two writes together, after both landed.
+  await waitFor(() => expect(settled).toHaveBeenCalledTimes(1))
+  expect(byId(fake.entries(), "e2").description).toBe("Invoices sent")
+})

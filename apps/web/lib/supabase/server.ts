@@ -17,3 +17,12 @@ export async function createClient() {
     },
   })
 }
+
+// A client for reading data while rendering. Rendering can't set cookies, and the proxy has
+// already refreshed the session for this request, so a refresh here has nothing to write.
+export async function createReadClient() {
+  const cookieStore = await cookies()
+  return createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
+    cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} },
+  })
+}

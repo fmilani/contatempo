@@ -68,3 +68,24 @@ test("keeps the entries of the first days in a newest-first list, whatever the g
   expect(keepRecentDays(list, 1).map((entry) => entry.id)).toEqual(["20-9", "20-8"])
   expect(keepRecentDays([], 2)).toEqual([])
 })
+
+test("a day range in a time zone becomes the instants that zone's days start", async () => {
+  const { rangeToInstantsIn, isTimeZone } = await import("@/lib/time")
+  expect(rangeToInstantsIn(["2026-11-10", "2026-11-12"], "America/Sao_Paulo")).toEqual({
+    from: "2026-11-10T03:00:00.000Z",
+    to: "2026-11-13T03:00:00.000Z",
+  })
+  expect(rangeToInstantsIn(["2026-11-10", "2026-11-10"], "UTC")).toEqual({
+    from: "2026-11-10T00:00:00.000Z",
+    to: "2026-11-11T00:00:00.000Z",
+  })
+  expect(rangeToInstantsIn(["2026-06-01", "2026-06-01"], "Asia/Kolkata").from).toBe("2026-05-31T18:30:00.000Z")
+  // New York's day of the March change starts at 05:00Z (EST); the next at 04:00Z (EDT).
+  expect(rangeToInstantsIn(["2026-03-08", "2026-03-08"], "America/New_York")).toEqual({
+    from: "2026-03-08T05:00:00.000Z",
+    to: "2026-03-09T04:00:00.000Z",
+  })
+  expect(isTimeZone("America/Sao_Paulo")).toBe(true)
+  expect(isTimeZone("Not/AZone")).toBe(false)
+  expect(isTimeZone(undefined)).toBe(false)
+})

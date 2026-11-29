@@ -2,13 +2,20 @@
 
 import { usePathname, useSearchParams } from "next/navigation"
 import { useState } from "react"
-import { parseHistoryQuery, serializeHistoryQuery, type HistoryQuery } from "@/lib/history-query"
+import { writesSettled } from "@/app/actions"
+import {
+  parseHistoryQuery,
+  serializeHistoryQuery,
+  type HistoryData,
+  type HistoryQuery,
+} from "@/lib/history-query"
 import { useApi } from "./api-context"
 import { HistoryView } from "./tracker"
 
 // The filters live in the URL. They're kept in state too, so a change shows at once rather than
 // when the URL catches up, and the state follows the URL when it changes from outside, like Back.
-function HistoryRoute() {
+// `initial` is what the server read for the URL's filters, so the page starts with its entries.
+function HistoryRoute({ initial }: { initial?: HistoryData }) {
   const api = useApi()
   const searchParams = useSearchParams()
   const pathname = usePathname()
@@ -30,7 +37,15 @@ function HistoryRoute() {
     window.history.replaceState(null, "", key ? `${pathname}?${key}` : pathname)
   }
 
-  return <HistoryView api={api} query={query} onQueryChange={change} />
+  return (
+    <HistoryView
+      api={api}
+      query={query}
+      onQueryChange={change}
+      initial={initial}
+      onWritesSettled={() => void writesSettled()}
+    />
+  )
 }
 
 export { HistoryRoute }

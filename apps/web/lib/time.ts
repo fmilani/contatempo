@@ -86,3 +86,49 @@ export function durationOf(entry: { startedAt: string; endedAt: string | null },
   const end = entry.endedAt ? Date.parse(entry.endedAt) : now
   return Math.max(0, end - Date.parse(entry.startedAt))
 }
+
+// How far `timeZone` is ahead of UTC at `instant`, in ms, from the wall time Intl gives there.
+function zoneOffset(timeZone: string, instant: number) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(instant)
+      .map((part) => [part.type, Number(part.value)])
+  )
+  const wall = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
+  return wall - Math.floor(instant / 1000) * 1000
+}
+
+// The instant a local day starts in `timeZone`. The server runs in UTC, so it can't use local
+// time the way the browser does; checking the offset twice handles a day that starts across a
+// daylight saving change.
+function startOfDayIn(key: string, timeZone: string) {
+  const [year, month, day] = key.split("-").map(Number)
+  const guess = Date.UTC(year, month - 1, day)
+  const first = guess - zoneOffset(timeZone, guess)
+  return new Date(guess - zoneOffset(timeZone, first)).toISOString()
+}
+
+// rangeToInstants for a given time zone, for the server: the same days, as instants there.
+export function rangeToInstantsIn([from, to]: DayRange, timeZone: string) {
+  return { from: startOfDayIn(from, timeZone), to: startOfDayIn(addDays(to, 1), timeZone) }
+}
+
+// Whether a name is a time zone this runtime knows, like "America/Sao_Paulo".
+export function isTimeZone(name: string | undefined): name is string {
+  if (!name) return false
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: name })
+    return true
+  } catch {
+    return false
+  }
+}

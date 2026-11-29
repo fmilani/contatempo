@@ -29,3 +29,20 @@ export function serializeHistoryQuery({ range, labelIds }: HistoryQuery) {
   for (const id of labelIds) params.append("label", id)
   return params.toString()
 }
+
+// What the server gives the History page to start with: its labels and the finished entries its
+// filters match. `filterKey` names the filters as the instants they mean, so the browser can tell
+// whether the data fits its own reading of them; a time zone the server didn't know yet makes them
+// differ. The running timer isn't included: it changes by the second, so it's always read fresh.
+export type HistoryData = {
+  filterKey: string
+  labels: import("./api").Label[]
+  entries: import("./api").Entry[]
+}
+
+export function filterKey(from: string | undefined, to: string | undefined, labelIds: string[]) {
+  return JSON.stringify([from ?? null, to ?? null, labelIds])
+}
+
+// The browser writes its time zone here, so the server can tell where the user's days start.
+export const TIME_ZONE_COOKIE = "tz"

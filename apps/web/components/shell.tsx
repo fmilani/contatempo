@@ -4,8 +4,9 @@ import { Button } from "@ui-sdk/react/button"
 import { OverlayHost } from "@ui-sdk/react/overlays"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { createApi } from "@/lib/api"
+import { TIME_ZONE_COOKIE } from "@/lib/history-query"
 import { createClient } from "@/lib/supabase/client"
 import { ApiProvider } from "./api-context"
 import { ThemeToggle } from "./theme-toggle"
@@ -22,6 +23,13 @@ function Shell({ children }: { children: ReactNode }) {
     const supabase = createClient()
     return { supabase, api: createApi(supabase) }
   })
+
+  // The server reads the user's days in their time zone, so it needs to know it. The first
+  // render before this is set reads UTC days, and the page reads them again in the browser.
+  useEffect(() => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    document.cookie = `${TIME_ZONE_COOKIE}=${encodeURIComponent(zone)}; path=/; max-age=31536000; samesite=lax`
+  }, [])
 
   return (
     <ApiProvider api={api}>
@@ -45,7 +53,9 @@ function Shell({ children }: { children: ReactNode }) {
             {pages.map((page) => (
               <Button
                 key={page.href}
-                render={<Link href={page.href} />}
+                // prefetch resolves the page's URL data ahead of the tap, so History's
+                // entries, read for its filters, are in the prefetch and the tap shows them at once.
+                render={<Link href={page.href} prefetch />}
                 aria-current={pathname === page.href ? "page" : undefined}
               >
                 {page.label}

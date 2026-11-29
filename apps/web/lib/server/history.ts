@@ -1,0 +1,32 @@
+import "server-only"
+import { cacheLife } from "next/cache"
+import { cookies } from "next/headers"
+import { createApi } from "@/lib/api"
+import {
+  filterKey,
+  parseHistoryQuery,
+  TIME_ZONE_COOKIE,
+  type HistoryData,
+} from "@/lib/history-query"
+import { createReadClient } from "@/lib/supabase/server"
+import { isTimeZone, rangeToInstantsIn } from "@/lib/time"
+
+// Per user, so it's private: kept in the browser's router cache, never on the server, which lets
+// the History tab be prefetched with the data in it. It stays fresh for an hour; a change made in
+// the app clears it at once, and the page reads again when it comes back into view.
+export async function getHistoryData(query: string): Promise<HistoryData> {
+  "use cache: private"
+  cacheLife({ stale: 3600 })
+
+  const { range, labelIds } = parseHistoryQuery(new URLSearchParams(query))
+  const zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value
+  const instants: { from?: string; to?: string } = range
+    ? rangeToInstantsIn(range, isTimeZone(zone) ? zone : "UTC")
+    : {}
+  const api = createApi(await createReadClient())
+  const [labels, entries] = await Promise.all([
+    api.listLabels(),
+    api.listEntries({ ...instants, labelIds }),
+  ])
+  return { filterKey: filterKey(instants.from, instants.to, labelIds), labels, entries }
+}

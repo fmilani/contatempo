@@ -3,6 +3,7 @@
 import { toast } from "@ui-sdk/react/toast"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { LABEL_COLORS, matchesFilter, OfflineError, type Api, type Entry, type Label } from "@/lib/api"
+import { filterKey, type HistoryData } from "@/lib/history-query"
 import { dateKey, keepRecentDays, rangeToInstants, startOfDay, type DayRange } from "@/lib/time"
 
 type Data = { labels: Label[]; running: Entry | null; entries: Entry[] | null }
@@ -46,10 +47,31 @@ async function listRecentDays(api: Api, days: number) {
 // `days` lists the entries of that many most recent days with entries, instead of filtering.
 export type TrackerQuery = { range: DayRange | null; labelIds: string[]; days?: number }
 
+export type TrackerOptions = {
+  // Labels and entries the server already read for these filters. The page starts with them and
+  // reads only the running timer, which is always read fresh.
+  initial?: HistoryData
+  // Called once a run of writes reaches the server, so cached pages can be cleared.
+  onWritesSettled?: () => void
+}
+
 const noLabels: string[] = []
 
-function useTracker(api: Api, { range, labelIds = noLabels, days }: TrackerQuery) {
-  const [data, setData] = useState<Data>({ labels: [], running: null, entries: null })
+function useTracker(
+  api: Api,
+  { range, labelIds = noLabels, days }: TrackerQuery,
+  { initial, onWritesSettled }: TrackerOptions = {}
+) {
+  const { from, to } = range ? rangeToInstants(range) : { from: undefined, to: undefined }
+  // The server's data fits only when it read the same instants: on a first visit it may not have
+  // known the time zone yet.
+  const seeded = initial?.filterKey === filterKey(from, to, labelIds) ? initial : undefined
+  const [data, setData] = useState<Data>(() =>
+    seeded
+      ? { labels: seeded.labels, running: null, entries: seeded.entries }
+      : { labels: [], running: null, entries: null }
+  )
+  const startsSeeded = useRef(seeded !== undefined)
   const dataRef = useRef(data)
   const queue = useRef(Promise.resolve())
   const pending = useRef(0)
@@ -57,8 +79,10 @@ function useTracker(api: Api, { range, labelIds = noLabels, days }: TrackerQuery
   const reads = useRef(0)
   const stale = useRef(false)
   const failed = useRef(false)
-
-  const { from, to } = range ? rangeToInstants(range) : { from: undefined, to: undefined }
+  const settledRef = useRef(onWritesSettled)
+  useEffect(() => {
+    settledRef.current = onWritesSettled
+  })
 
   const commit = (next: Data) => {
     dataRef.current = next
@@ -95,13 +119,33 @@ function useTracker(api: Api, { range, labelIds = noLabels, days }: TrackerQuery
     loadRef.current = load
   })
 
+  // With the server's data, only the running timer is read; it's never cached.
+  const loadRunning = useCallback(async () => {
+    const read = ++reads.current
+    const generation = writes.current
+    try {
+      const running = await api.getRunning()
+      if (read !== reads.current) return
+      if (pending.current > 0) {
+        stale.current = true
+        return
+      }
+      if (generation !== writes.current) return void loadRef.current()
+      commit({ ...dataRef.current, running })
+    } catch (cause) {
+      if (read === reads.current) toast.error(messageOf(cause))
+    }
+  }, [api])
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- load() only sets state after its requests resolve.
-    void load()
+    const first = startsSeeded.current
+    startsSeeded.current = false
+    // Both only set state after their requests resolve.
+    void (first ? loadRunning() : load())
     const onVisible = () => document.visibilityState === "visible" && void load()
     document.addEventListener("visibilitychange", onVisible)
     return () => document.removeEventListener("visibilitychange", onVisible)
-  }, [load])
+  }, [load, loadRunning])
 
   // `reread` is for writes whose result the server decides, like a timer's start and end times.
   function mutate(apply: (data: Data) => Data, send: () => Promise<void>, reread = false) {
@@ -117,6 +161,7 @@ function useTracker(api: Api, { range, labelIds = noLabels, days }: TrackerQuery
         failed.current = true
       }
       pending.current -= 1
+      if (pending.current === 0) settledRef.current?.()
       if (pending.current === 0 && (stale.current || failed.current)) {
         stale.current = false
         failed.current = false

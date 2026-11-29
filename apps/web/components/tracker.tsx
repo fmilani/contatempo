@@ -13,7 +13,7 @@ import { Filters } from "./filters"
 import { Summary } from "./summary"
 import { TimerBar } from "./timer-bar"
 import { useNow } from "./use-now"
-import { useTracker } from "./use-tracker"
+import { useTracker, type TrackerOptions } from "./use-tracker"
 
 // Recent shows the entries of this many most recent days with entries.
 export const RECENT_DAYS = 2
@@ -73,8 +73,8 @@ const loading = (
 
 const recentQuery = { range: null, labelIds: [], days: RECENT_DAYS }
 
-function TimerView({ api }: { api: Api }) {
-  const tracker = useTracker(api, recentQuery)
+function TimerView({ api, onWritesSettled }: { api: Api } & Pick<TrackerOptions, "onWritesSettled">) {
+  const tracker = useTracker(api, recentQuery, { onWritesSettled })
   const editing = useEntryEditing(tracker)
   const { labels, running } = tracker
   // The running timer heads the list, and its day is one of the recent days, so on Stop its row
@@ -127,10 +127,10 @@ type HistoryViewProps = {
   api: Api
   query: HistoryQuery
   onQueryChange: (query: HistoryQuery) => void
-}
+} & TrackerOptions
 
-function HistoryView({ api, query, onQueryChange }: HistoryViewProps) {
-  const tracker = useTracker(api, query)
+function HistoryView({ api, query, onQueryChange, initial, onWritesSettled }: HistoryViewProps) {
+  const tracker = useTracker(api, query, { initial, onWritesSettled })
   const editing = useEntryEditing(tracker)
   const { labels, running, filter } = tracker
   const filtered = query.range !== null || query.labelIds.length > 0

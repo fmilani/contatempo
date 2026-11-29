@@ -87,12 +87,19 @@ const optionNames = () => screen.queryAllByRole("option").map((option) => option
 const expectOptions = (names: string[]) => waitFor(() => expect(optionNames()).toEqual(names))
 
 const summary = () => within(screen.getByRole("region", { name: "Summary" }))
+const byLabelToggle = () => summary().getByRole("button", { name: "By label" })
+// The time by label starts collapsed to its bar.
+async function openByLabel(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(byLabelToggle())
+  await summary().findByRole("list", { name: "Time by label" })
+}
 
 test("shows the total, the time by label and daily subtotals", async () => {
-  await setupHistory()
+  const { user } = await setupHistory()
 
   expect(summary().getByText("3h 15m")).toBeTruthy()
   expect(summary().getByText("4 entries")).toBeTruthy()
+  await openByLabel(user)
   const byLabel = within(summary().getByRole("list", { name: "Time by label" }))
     .getAllByRole("listitem")
     .map((item) => item.textContent)
@@ -336,7 +343,7 @@ test("a manual entry and a new label show at once, and save in order", async () 
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   expect(screen.getByRole("button", { name: /^Change description of Workshop #Client at/ })).toBeTruthy()
-  expect(within(summary().getByRole("list", { name: "Time by label" })).getByText("Client")).toBeTruthy()
+  expect(summary().getByRole("img", { name: /Client/ })).toBeTruthy()
   expect(stored()).toEqual([])
 
   release()
@@ -602,7 +609,8 @@ test("history lists the running timer, and its time keeps counting in the row an
       startedAt: new Date(Date.parse(today) - 3 * 3_600_000).toISOString(),
       endedAt: new Date(Date.parse(today) - 2 * 3_600_000).toISOString(),
     }
-    await setupHistory({ labels: [work], entries: [finished, runningSince(10)] })
+    const { user } = await setupHistory({ labels: [work], entries: [finished, runningSince(10)] })
+    await openByLabel(user)
 
     const row = screen.getByText("Live work").closest("[data-entry-id]") as HTMLElement
     expect(row.getAttribute("data-running")).toBe("")

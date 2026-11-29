@@ -711,6 +711,81 @@ a[data-slot="button"] {
   }
 }
 
+/* The summary: the totals, with the By label toggle on their right, then a bar split by label,
+   then the list of labels when open. */
+.summary-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.summary-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.75rem;
+  min-height: 0;
+  margin-inline-end: -0.375rem;
+  padding: 0 0.25rem 0 0.5rem;
+  border-radius: var(--ui-radius);
+  color: var(--ui-muted-foreground);
+  font-size: var(--ui-font-size-sm, 0.875rem);
+  font-weight: 400;
+
+  &:hover {
+    background: var(--ui-muted);
+    color: var(--ui-foreground);
+  }
+
+  & svg {
+    width: 1rem;
+    height: 1rem;
+    transition: rotate 150ms ease;
+  }
+
+  &[data-closed] svg {
+    rotate: -90deg;
+  }
+}
+
+.label-bar {
+  display: flex;
+  gap: 2px;
+  height: 0.5rem;
+  margin-top: 0.75rem;
+  overflow: hidden;
+  border-radius: 9999px;
+}
+
+/* Every part stays visible, however small its share. */
+.label-bar-part {
+  flex-basis: 0;
+  min-width: 3px;
+
+  &[data-unlabeled] {
+    background: var(--ui-muted-foreground);
+    opacity: 0.35;
+  }
+}
+
+.summary-panel {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+  transition: height 200ms ease-out;
+
+  &:is([data-starting-style], [data-ending-style]) {
+    height: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary-panel,
+  .summary-trigger svg {
+    transition: none;
+  }
+}
+
 /* Days as points on a vertical line: the marker and line in the first column, the day's
    name and total on its first row, and its entries below. */
 .day-timeline {

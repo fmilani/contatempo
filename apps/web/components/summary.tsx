@@ -1,9 +1,37 @@
+"use client"
+
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
+import { useState } from "react"
 import type { Entry, Label } from "@/lib/api"
 import { durationOf, formatDuration } from "@/lib/time"
+import { ChevronDownIcon } from "./icons"
 import { LabelDot } from "./label-picker"
 
+type Share = { id: string; name: string; color: string | null; total: number }
+
+// One bar split by label, each part as wide as its share of the time listed by label. An entry
+// with several labels counts toward each, like in the list, so the parts follow the list's numbers.
+function LabelBar({ shares }: { shares: Share[] }) {
+  const description = shares.map((share) => `${share.name} ${formatDuration(share.total)}`).join(", ")
+  return (
+    <div role="img" aria-label={`Time by label: ${description}`} className="label-bar">
+      {shares.map((share) => (
+        <span
+          key={share.id}
+          title={`${share.name} · ${formatDuration(share.total)}`}
+          className="label-bar-part"
+          data-unlabeled={share.color ? undefined : ""}
+          style={{ flexGrow: share.total, backgroundColor: share.color ?? undefined }}
+        />
+      ))}
+    </div>
+  )
+}
+
 // `now` is where a running entry's time ends, so the totals keep counting while it runs.
+// The time by label starts collapsed to its bar; the header opens the list.
 function Summary({ entries, labels, now }: { entries: Entry[]; labels: Label[]; now?: number }) {
+  const [open, setOpen] = useState(false)
   const total = entries.reduce((sum, entry) => sum + durationOf(entry, now), 0)
   const perLabel = labels
     .map((label) => ({
@@ -17,20 +45,42 @@ function Summary({ entries, labels, now }: { entries: Entry[]; labels: Label[]; 
   const unlabeled = entries
     .filter((entry) => entry.labelIds.length === 0)
     .reduce((sum, entry) => sum + durationOf(entry, now), 0)
+  const shares: Share[] = [
+    ...perLabel.map(({ label, total }) => ({ ...label, total })),
+    ...(unlabeled > 0 ? [{ id: "none", name: "No label", color: null, total: unlabeled }] : []),
+  ]
+
+  const totals = (
+    <div>
+      <h2 className="text-sm text-(--ui-muted-foreground)">Total tracked</h2>
+      <p className="text-3xl font-semibold tabular-nums">{formatDuration(total)}</p>
+      <p className="text-sm text-(--ui-muted-foreground)">
+        {entries.length} {entries.length === 1 ? "entry" : "entries"}
+      </p>
+    </div>
+  )
+
+  if (shares.length === 0) {
+    return (
+      <section aria-label="Summary" className="card">
+        {totals}
+      </section>
+    )
+  }
 
   return (
-    <section aria-label="Summary" className="card flex flex-wrap items-start gap-x-10 gap-y-4">
-      <div>
-        <h2 className="text-sm text-(--ui-muted-foreground)">Total tracked</h2>
-        <p className="text-3xl font-semibold tabular-nums">{formatDuration(total)}</p>
-        <p className="text-sm text-(--ui-muted-foreground)">
-          {entries.length} {entries.length === 1 ? "entry" : "entries"}
-        </p>
-      </div>
-      {perLabel.length > 0 || unlabeled > 0 ? (
-        <div className="min-w-48 flex-1">
-          <h2 className="text-sm text-(--ui-muted-foreground)">By label</h2>
-          <ul aria-label="Time by label" className="mt-1 grid gap-x-8 gap-y-1 sm:grid-cols-2">
+    <section aria-label="Summary" className="card summary-card">
+      <Collapsible open={open} onOpenChange={setOpen} className="summary-collapsible">
+        <div className="summary-head">
+          {totals}
+          <CollapsibleTrigger className="summary-trigger">
+            By label
+            <ChevronDownIcon />
+          </CollapsibleTrigger>
+        </div>
+        <LabelBar shares={shares} />
+        <CollapsiblePanel className="summary-panel">
+          <ul aria-label="Time by label" className="grid gap-x-8 gap-y-1 pt-3 sm:grid-cols-2">
             {perLabel.map(({ label, total }) => (
               <li key={label.id} className="flex items-center gap-2">
                 <LabelDot color={label.color} />
@@ -51,8 +101,8 @@ function Summary({ entries, labels, now }: { entries: Entry[]; labels: Label[]; 
               An entry with several labels counts toward each of them.
             </p>
           ) : null}
-        </div>
-      ) : null}
+        </CollapsiblePanel>
+      </Collapsible>
     </section>
   )
 }

@@ -24,6 +24,7 @@ import {
 } from "@/lib/description"
 import { DescriptionInput, DescriptionText } from "./description-input"
 import { ChevronDownIcon, CollapseAllIcon, ExpandAllIcon, TrashIcon } from "./icons"
+import { LabelDot } from "./label-picker"
 
 type EntryListProps = {
   entries: Entry[]
@@ -481,6 +482,20 @@ function RowContent({
   )
 }
 
+// The labels used on a day, most time first, for its dots while collapsed. Labels that no longer
+// exist are left out.
+function dayLabels(entries: Entry[], byId: Map<string, Label>, now?: number) {
+  const time = new Map<string, number>()
+  for (const entry of entries) {
+    for (const id of entry.labelIds) {
+      if (byId.has(id)) time.set(id, (time.get(id) ?? 0) + durationOf(entry, now))
+    }
+  }
+  return [...time]
+    .sort((a, b) => b[1] - a[1] || byId.get(a[0])!.name.localeCompare(byId.get(b[0])!.name))
+    .map(([id]) => byId.get(id)!)
+}
+
 function groupByDay(entries: Entry[]) {
   const days = new Map<string, Entry[]>()
   for (const entry of entries) {
@@ -584,7 +599,9 @@ function EntryList({
         const first = new Date(dayEntries[0].startedAt)
         const open = !closed.has(key)
         const total = dayEntries.reduce((sum, entry) => sum + durationOf(entry, now), 0)
-        const count = `${dayEntries.length} ${dayEntries.length === 1 ? "entry" : "entries"}`
+        // A collapsed day shows its labels as dots, since its entries are hidden.
+        const hiddenLabels = open ? [] : dayLabels(dayEntries, byId, now)
+        const labelNames = hiddenLabels.map((label) => label.name).join(", ")
         return (
           <TimelineItem key={key} value={key} className="day-item" data-day={key}>
             <TimelineMarker />
@@ -594,10 +611,10 @@ function EntryList({
               onOpenChange={(next) => collapse.setDay(key, next)}
               className="day-collapsible"
             >
-              {/* The whole header line is the button: the date, the entry count and the total. Its
-                  name is the date alone, which also names the day. The count and total are read as
-                  the day's description, from the hidden copy below; the visible ones are hidden from
-                  screen readers, so neither is read twice. */}
+              {/* The whole header line is the button: the date, the label dots while collapsed, and
+                  the total. Its name is the date alone, which also names the day. The total and the
+                  labels are read as the day's description, from the hidden copy below; the visible
+                  ones are hidden from screen readers, so neither is read twice. */}
               <TimelineTitle render={<h2 />} className="day-title">
                 <CollapsibleTrigger
                   className="day-trigger"
@@ -611,12 +628,15 @@ function EntryList({
                     </span>
                   </time>
                   <ChevronDownIcon />
-                  <span
-                    aria-hidden="true"
-                    className="day-count text-sm tabular-nums text-(--ui-muted-foreground)"
-                  >
-                    {count}
-                  </span>
+                  {hiddenLabels.length > 0 ? (
+                    <span aria-hidden="true" className="day-labels">
+                      {hiddenLabels.map((label) => (
+                        <span key={label.id} title={label.name} className="day-label-dot">
+                          <LabelDot color={label.color} />
+                        </span>
+                      ))}
+                    </span>
+                  ) : null}
                   <span
                     aria-hidden="true"
                     className="day-total text-sm tabular-nums text-(--ui-muted-foreground)"
@@ -626,7 +646,7 @@ function EntryList({
                 </CollapsibleTrigger>
               </TimelineTitle>
               <TimelineDescription className="sr-only">
-                {`${count}, ${formatDuration(total)} tracked${open ? "" : ", hidden"}`}
+                {`${formatDuration(total)} tracked${open ? "" : ", hidden"}${labelNames ? `, labels ${labelNames}` : ""}`}
               </TimelineDescription>
               <CollapsiblePanel className="day-panel">
                 <ul className="day-entries">

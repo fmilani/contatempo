@@ -28,31 +28,55 @@ test("a day's name is its full date, read once, whatever form is shown", async (
   render(<EntryList entries={[running]} labels={[work]} now={start + 60_000} />)
 
   const full = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(new Date(start))
-  // The day is named by its full date, and described by its entry count and total.
+  // The day is named by its full date, and described by its total.
   const day = await screen.findByRole("listitem", { name: full })
   // What aria-describedby points to: the day's hidden description.
   const description = (day.getAttribute("aria-describedby") ?? "")
     .split(" ")
     .map((id) => document.getElementById(id)?.textContent)
     .join(" ")
-  expect(description).toBe("1 entry, 1m tracked")
-  // The collapse button reads the same full date, without the short form, count or total.
+  expect(description).toBe("1m tracked")
+  // The collapse button reads the same full date, without the short form or total.
   expect(screen.getByRole("button", { name: full })).toBeTruthy()
 })
 
-test("each day shows how many entries it has", () => {
-  const at = (id: string, hour: number, day = 22): Entry => ({
+test("a day's header shows its labels as dots only while collapsed, most time first, and no entry count", async () => {
+  const user = userEvent.setup()
+  const admin: Label = { id: "admin", name: "Admin", color: "#16a34a" }
+  const at = (id: string, labelIds: string[], hour: number, minutes: number): Entry => ({
     id,
     description: id,
-    labelIds: [],
-    startedAt: `2026-11-${day}T${String(hour).padStart(2, "0")}:00:00Z`,
-    endedAt: `2026-11-${day}T${String(hour).padStart(2, "0")}:30:00Z`,
+    labelIds,
+    startedAt: `2026-11-22T${String(hour).padStart(2, "0")}:00:00Z`,
+    endedAt: `2026-11-22T${String(hour).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00Z`,
   })
+  // Admin has more time than Work on the day; "gone" is a label that no longer exists.
   render(
-    <EntryList entries={[at("a", 9), at("b", 11), at("c", 13), at("d", 9, 20)]} labels={[]} />,
+    <EntryList
+      entries={[at("a", ["work"], 9, 20), at("b", ["admin", "gone"], 11, 45), at("c", [], 13, 10)]}
+      labels={[work, admin]}
+    />,
   )
-  const counts = [...document.querySelectorAll(".day-count")].map((el) => el.textContent)
-  expect(counts).toEqual(["3 entries", "1 entry"])
+  const toggle = screen.getByRole("button", { expanded: true })
+  const day = toggle.closest("[data-day]") as HTMLElement
+  const dots = () => [...day.querySelectorAll<HTMLElement>(".day-label-dot")].map((dot) => dot.title)
+
+  expect(day.querySelector(".day-count")).toBeNull()
+  expect(day.textContent).not.toMatch(/entr(y|ies)/)
+  // Open, the entries show their own labels: no dots.
+  expect(dots()).toEqual([])
+
+  await user.click(toggle)
+  expect(dots()).toEqual(["Admin", "Work"])
+  expect(day.querySelector(".day-labels")?.getAttribute("aria-hidden")).toBe("true")
+  const description = (day.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(" ")
+  expect(description).toBe("1h 15m tracked, hidden, labels Admin, Work")
+
+  await user.click(toggle)
+  expect(dots()).toEqual([])
 })
 
 test("the time by label starts collapsed to a bar sized and colored by label, and opens to the list", async () => {

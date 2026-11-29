@@ -908,11 +908,21 @@ a[data-slot="button"] {
   text-overflow: ellipsis;
 }
 
-.day-count {
-  flex-shrink: 0;
-  /* As far from the chevron as when it sat outside the button: 0.5rem, the gap plus this. */
+/* A collapsed day's labels, as dots after the chevron. They give way before the total, and a day
+   with more labels than fit shows as many as fit. */
+.day-labels {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow: hidden;
+  /* 0.5rem from the chevron: the gap plus this. */
   margin-inline-start: 0.125rem;
-  font-weight: 400;
+}
+
+.day-label-dot {
+  display: flex;
+  flex-shrink: 0;
 }
 
 .day-total {

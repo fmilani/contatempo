@@ -28,9 +28,15 @@ test("a day's name is its full date, read once, whatever form is shown", async (
   render(<EntryList entries={[running]} labels={[work]} now={start + 60_000} />)
 
   const full = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(new Date(start))
-  // The day reads its full date, then how many entries it has.
-  expect(await screen.findByRole("listitem", { name: new RegExp(`^${full}\\s*,\\s*1 entry$`) })).toBeTruthy()
-  // The collapse button reads the same full date, without the short form shown on phones.
+  // The day is named by its full date, and described by its entry count and total.
+  const day = await screen.findByRole("listitem", { name: full })
+  // What aria-describedby points to: the day's hidden description.
+  const description = (day.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent)
+    .join(" ")
+  expect(description).toBe("1 entry, 1m tracked")
+  // The collapse button reads the same full date, without the short form, count or total.
   expect(screen.getByRole("button", { name: full })).toBeTruthy()
 })
 
@@ -46,7 +52,7 @@ test("each day shows how many entries it has", () => {
     <EntryList entries={[at("a", 9), at("b", 11), at("c", 13), at("d", 9, 20)]} labels={[]} />,
   )
   const counts = [...document.querySelectorAll(".day-count")].map((el) => el.textContent)
-  expect(counts).toEqual([", 3 entries", ", 1 entry"])
+  expect(counts).toEqual(["3 entries", "1 entry"])
 })
 
 test("the time by label starts collapsed to a bar sized and colored by label, and opens to the list", async () => {

@@ -8,6 +8,9 @@
 }
 
 :root {
+  /* The timer's start/stop button. The card's idle width and the description's place on phones
+     are worked out from it. */
+  --timer-button: 2.75rem;
   --ui-radius: 0.5rem;
   --ui-font-size: 0.875rem;
   --ui-font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
@@ -109,8 +112,8 @@ body {
 
 .timer-toggle {
   position: relative;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: var(--timer-button);
+  height: var(--timer-button);
   padding: 0;
   border-radius: 9999px;
   flex-shrink: 0;
@@ -134,7 +137,7 @@ body {
 /* Idle, the card hugs the start button; running, it widens to the right as the clock fades in.
    The button stays where it is. max-width animates where width can't, from a length to 100%. */
 .timer-card {
-  max-width: calc(2.75rem + 2rem + 2px);
+  max-width: calc(var(--timer-button) + 2rem + 2px);
   overflow: hidden;
   transition: max-width 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
@@ -166,14 +169,16 @@ body {
 .timer-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: minmax(2.75rem, auto);
+  grid-template-rows: minmax(var(--timer-button), auto);
   grid-template-areas: "description clock";
   align-items: center;
   column-gap: 0.5rem;
   /* Wide enough not to squash while the card narrows after Stop; the card clips it instead.
      The padding keeps focus rings inside the clipped area. */
+  --timer-body-start: 0.75rem;
+  --timer-body-end: 0.25rem;
   min-width: 11rem;
-  padding: 0 0.25rem 0 0.75rem;
+  padding: 0 var(--timer-body-end) 0 var(--timer-body-start);
 
   & > .timer-description {
     grid-area: description;
@@ -219,7 +224,7 @@ body {
 
   .timer-body {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(2.75rem, auto) auto;
+    grid-template-rows: minmax(var(--timer-button), auto) auto;
     grid-template-areas:
       "clock"
       "description";
@@ -231,7 +236,8 @@ body {
       /* From the card's left edge, past the button and the body's padding, to its right edge.
          The extra 4px each side, given back by the field's padding, keeps its focus ring from
          being clipped. */
-      margin-inline: calc(-3.5rem - 4px) calc(-0.25rem - 4px);
+      margin-inline: calc(-1 * (var(--timer-button) + var(--timer-body-start)) - 4px)
+        calc(-1 * var(--timer-body-end) - 4px);
 
       & > div {
         min-height: 0;
@@ -730,7 +736,7 @@ a[data-slot="button"] {
   padding: 0 0.25rem 0 0.5rem;
   border-radius: var(--ui-radius);
   color: var(--ui-muted-foreground);
-  font-size: var(--ui-font-size-sm, 0.875rem);
+  font-size: 0.875rem;
   font-weight: 400;
 
   &:hover {
@@ -843,118 +849,47 @@ a[data-slot="button"] {
   display: none;
 }
 
-/* The collapsible spans the text columns: the day's name and total on its first row, the entries below.
-   It's the box the day's trigger stretches across, and isolated, so the trigger's fill can sit
-   under the header's text. */
+/* The collapsible spans the text columns: the day's header line, then its entries. */
 .day-collapsible {
-  position: relative;
-  isolation: isolate;
   grid-column: 2 / -1;
   grid-row: 1 / span 2;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 0.75rem;
+  grid-template-columns: minmax(0, 1fr);
   row-gap: 0.25rem;
 }
 
 .day-title {
-  grid-column: 1;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
   min-width: 0;
   margin: 0;
   font-size: inherit;
 }
 
-/* The trigger gives way first, so the count stays readable and the date shortens. */
+/* The header line, all one button: the date and chevron, the entry count, and the total at the
+   end. The negative start margin lines the date up with the timeline; the end padding lines the
+   total up with the durations below, which sit inside their rows' padding. ui-sdk's own hover,
+   focus ring and larger tap area on touch screens apply to the whole line as they are. */
 .day-trigger {
-  min-width: 0;
-}
-
-/* Clicks anywhere on the header line go through to the trigger's area under it. */
-.day-title,
-.day-total {
-  pointer-events: none;
-}
-
-.day-title .day-trigger {
-  pointer-events: auto;
-  /* Not the box its area is placed in: the header line is. ui-sdk makes buttons relative on touch
-     screens, for its larger tap area, which would shrink the area back to the date. */
-  position: static;
-
-  /* That larger tap area, ui-sdk's ::before, would stretch over the whole day from here. */
-  &::before {
-    content: none;
-  }
-}
-
-/* On touch screens the line keeps a finger-sized tap area, as tall as ui-sdk's, under the text. */
-@media (pointer: coarse) {
-  .day-title .day-trigger::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    top: calc((1.75rem - 2.75rem) / 2);
-    height: 2.75rem;
-    inset-inline: -0.375rem 0;
-  }
-}
-
-.day-count {
-  flex-shrink: 0;
-  font-weight: 400;
-  white-space: nowrap;
-}
-
-.day-trigger {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 0.375rem;
-  max-width: 100%;
+  width: calc(100% + 0.375rem);
   height: 1.75rem;
   min-height: 0;
-  white-space: nowrap;
   margin-inline-start: -0.375rem;
-  padding: 0 0.25rem 0 0.375rem;
+  padding: 0 0.5rem 0 0.375rem;
+  border: 0;
   border-radius: var(--ui-radius);
-  font-weight: 500;
   background: none;
+  font-weight: 500;
+  white-space: nowrap;
 
   &:hover {
-    background: none;
-  }
-
-  /* The whole header line is the button: the date, the count and the total. Its fill and focus
-     ring go on the line, under the text. */
-  &::after {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    top: 0;
-    inset-inline: -0.375rem 0;
-    height: 1.75rem;
-    border-radius: var(--ui-radius);
-    cursor: pointer;
-  }
-
-  &:hover::after {
     background: var(--ui-muted);
   }
 
-  &:focus-visible {
-    outline: none;
-    box-shadow: none;
-  }
-
-  &:focus-visible::after {
-    outline: 2px solid var(--ui-ring-border);
-    outline-offset: 1px;
-  }
-
   & svg {
+    flex-shrink: 0;
     width: 1rem;
     height: 1rem;
     color: var(--ui-muted-foreground);
@@ -964,19 +899,26 @@ a[data-slot="button"] {
   &[data-closed] svg {
     rotate: -90deg;
   }
-
-  & time {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
 }
 
-/* Inset like the entry rows' padding, so the day's total lines up with the durations below it.
-   The rows can't reach past their panel instead: it clips its content to animate collapsing. */
+/* The date gives way first, so the count and total stay readable and the date shortens. */
+.day-date {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-count {
+  flex-shrink: 0;
+  /* As far from the chevron as when it sat outside the button: 0.5rem, the gap plus this. */
+  margin-inline-start: 0.125rem;
+  font-weight: 400;
+}
+
 .day-total {
-  grid-column: 2;
-  margin: 0;
-  padding-inline-end: 0.5rem;
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  font-weight: 400;
 }
 
 .day-panel {

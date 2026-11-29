@@ -583,6 +583,8 @@ function EntryList({
       {[...days].map(([key, dayEntries]) => {
         const first = new Date(dayEntries[0].startedAt)
         const open = !closed.has(key)
+        const total = dayEntries.reduce((sum, entry) => sum + durationOf(entry, now), 0)
+        const count = `${dayEntries.length} ${dayEntries.length === 1 ? "entry" : "entries"}`
         return (
           <TimelineItem key={key} value={key} className="day-item" data-day={key}>
             <TimelineMarker />
@@ -592,28 +594,39 @@ function EntryList({
               onOpenChange={(next) => collapse.setDay(key, next)}
               className="day-collapsible"
             >
+              {/* The whole header line is the button: the date, the entry count and the total. Its
+                  name is the date alone, which also names the day. The count and total are read as
+                  the day's description, from the hidden copy below; the visible ones are hidden from
+                  screen readers, so neither is read twice. */}
               <TimelineTitle render={<h2 />} className="day-title">
                 <CollapsibleTrigger
                   className="day-trigger"
+                  aria-labelledby={`day-date-${key}`}
                   title={`${open ? "Collapse" : "Expand"} · ${keyText} ${anyOpen ? "collapses" : "expands"} all days`}
                 >
-                  <time dateTime={key}>
+                  <time id={`day-date-${key}`} dateTime={key} className="day-date">
                     <span className="day-name-long">{dayFormat.format(first)}</span>
                     <span className="day-name-short" aria-hidden="true">
                       {shortDayFormat.format(first)}
                     </span>
                   </time>
                   <ChevronDownIcon />
+                  <span
+                    aria-hidden="true"
+                    className="day-count text-sm tabular-nums text-(--ui-muted-foreground)"
+                  >
+                    {count}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="day-total text-sm tabular-nums text-(--ui-muted-foreground)"
+                  >
+                    {formatDuration(total)}
+                  </span>
                 </CollapsibleTrigger>
-                <span className="day-count text-sm tabular-nums text-(--ui-muted-foreground)">
-                  <span className="sr-only">, </span>
-                  {dayEntries.length} {dayEntries.length === 1 ? "entry" : "entries"}
-                </span>
               </TimelineTitle>
-              <TimelineDescription className="day-total text-sm tabular-nums text-(--ui-muted-foreground)">
-                {formatDuration(dayEntries.reduce((sum, entry) => sum + durationOf(entry, now), 0))}
-                <span className="sr-only"> tracked</span>
-                {open ? null : <span className="sr-only">, entries hidden</span>}
+              <TimelineDescription className="sr-only">
+                {`${count}, ${formatDuration(total)} tracked${open ? "" : ", hidden"}`}
               </TimelineDescription>
               <CollapsiblePanel className="day-panel">
                 <ul className="day-entries">

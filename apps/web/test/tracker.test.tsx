@@ -1577,3 +1577,25 @@ test("an entry moved off a recent day it was alone on brings the next older day 
 
   await waitFor(() => expect(result.current.entries?.map((entry) => entry.id)).toEqual(["d2", "d1", "d0"]))
 })
+
+test("the whole day header is the button: pressing its count or total collapses the day", async () => {
+  const { user } = await setupHistory()
+  const toggle = dayToggle(/November 10, 2026/)
+  const day = toggle.closest("[data-day]") as HTMLElement
+
+  // The count and total are inside the button, and its name is still just the date.
+  expect(toggle.querySelector(".day-count")?.textContent).toBe("2 entries")
+  expect(toggle.querySelector(".day-total")?.textContent).toBe("2h 00m")
+  expect(toggle.getAttribute("aria-labelledby")).toBe(toggle.querySelector("time")?.id)
+  // Screen readers get the count and total once, from the day's description, not from the
+  // visible copies inside the button.
+  for (const visible of [toggle.querySelector(".day-count"), toggle.querySelector(".day-total")]) {
+    expect(visible?.getAttribute("aria-hidden")).toBe("true")
+  }
+  expect(screen.getAllByText(/2 entries, 2h 00m tracked/)).toHaveLength(1)
+
+  await user.click(within(day).getByText("2 entries"))
+  expect(toggle.getAttribute("aria-expanded")).toBe("false")
+  await user.click(within(day).getByText("2h 00m"))
+  expect(toggle.getAttribute("aria-expanded")).toBe("true")
+})

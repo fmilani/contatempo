@@ -5,7 +5,7 @@ import { OverlayHost } from "@ui-sdk/react/overlays"
 import { useState } from "react"
 import { expect, test, vi } from "vitest"
 import { HistoryView, RECENT_DAYS, TimerView } from "@/components/tracker"
-import { RECENT_PAGE } from "@/components/use-tracker"
+import { RECENT_PAGE } from "@/lib/recent"
 import { emptyHistoryQuery, type HistoryQuery } from "@/lib/history-query"
 import type { Entry, Label } from "@/lib/api"
 import { createFakeApi } from "./fake-api"
@@ -1659,4 +1659,69 @@ test("once a run of writes reaches the server, the page says so, to clear cached
   // Once for the two writes together, after both landed.
   await waitFor(() => expect(settled).toHaveBeenCalledTimes(1))
   expect(byId(fake.entries(), "e2").description).toBe("Invoices sent")
+})
+
+// The Timer page starts with what the server read, running timer included, and reads that again.
+test("the Timer page starts with the server's data, running timer and all, then checks the timer", async () => {
+  const { TimerRoute } = await import("@/components/timer-route")
+  const { ApiProvider } = await import("@/components/api-context")
+  const fake = createFakeApi({ labels: [work], entries: [...entries, runningSince(10)] })
+  const listEntries = vi.spyOn(fake.api, "listEntries")
+  const getRunning = vi.spyOn(fake.api, "getRunning")
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const initial = {
+    timeZone,
+    labels: [work],
+    running: runningSince(10),
+    entries: entries.filter((entry) => entry.startedAt.startsWith("2026-11-1")),
+  }
+
+  render(
+    <ApiProvider api={fake.api}>
+      <TimerRoute initial={initial} />
+    </ApiProvider>
+  )
+
+  // On the first render, before any request answers: the card already shows Stop, and Recent its days.
+  expect(screen.getByRole("button", { name: "Stop timer" })).toBeTruthy()
+  expect(screen.queryByText("Loading entries…")).toBeNull()
+  expect(recent().getByText("Invoices")).toBeTruthy()
+  await waitFor(() => expect(getRunning).toHaveBeenCalledTimes(1))
+  expect(listEntries).not.toHaveBeenCalled()
+})
+
+test("a timer stopped elsewhere shows as stopped once the page checks it", async () => {
+  const { TimerRoute } = await import("@/components/timer-route")
+  const { ApiProvider } = await import("@/components/api-context")
+  // The server's data says running; the database, by now, has it stopped.
+  const stopped = { ...runningSince(10), endedAt: new Date().toISOString() }
+  const fake = createFakeApi({ labels: [work], entries: [stopped] })
+  const initial = {
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    labels: [work],
+    running: runningSince(10),
+    entries: [],
+  }
+
+  render(
+    <ApiProvider api={fake.api}>
+      <TimerRoute initial={initial} />
+    </ApiProvider>
+  )
+
+  expect(screen.getByRole("button", { name: "Stop timer" })).toBeTruthy()
+  expect(await screen.findByRole("button", { name: "Start timer" })).toBeTruthy()
+})
+
+test("Recent's server data read in another time zone isn't used", async () => {
+  const { TimerView } = await import("@/components/tracker")
+  const fake = createFakeApi({ labels: [work, admin], entries })
+  const listEntries = vi.spyOn(fake.api, "listEntries")
+  // The page shows the browser's own zone (no provider); the data was read for another.
+  const initialRecent = { timeZone: "Pacific/Kiritimati", labels: [], running: null, entries: [] }
+
+  render(<TimerView api={fake.api} initialRecent={initialRecent} />)
+
+  await waitFor(() => expect(listEntries).toHaveBeenCalled())
+  expect(await recent().findByText("Invoices")).toBeTruthy()
 })

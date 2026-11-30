@@ -13,10 +13,11 @@ import { Filters } from "./filters"
 import { Summary } from "./summary"
 import { TimerBar } from "./timer-bar"
 import { useNow } from "./use-now"
+import { RECENT_DAYS } from "./recent-days"
+import { useTimeZone } from "./time-zone"
 import { useTracker, type TrackerOptions } from "./use-tracker"
 
-// Recent shows the entries of this many most recent days with entries.
-export const RECENT_DAYS = 2
+export { RECENT_DAYS } from "./recent-days"
 
 type Tracker = ReturnType<typeof useTracker>
 
@@ -73,15 +74,20 @@ const loading = (
 
 const recentQuery = { range: null, labelIds: [], days: RECENT_DAYS }
 
-function TimerView({ api, onWritesSettled }: { api: Api } & Pick<TrackerOptions, "onWritesSettled">) {
-  const tracker = useTracker(api, recentQuery, { onWritesSettled })
+function TimerView({
+  api,
+  initialRecent,
+  onWritesSettled,
+}: { api: Api } & Pick<TrackerOptions, "initialRecent" | "onWritesSettled">) {
+  const tracker = useTracker(api, recentQuery, { initialRecent, onWritesSettled })
+  const timeZone = useTimeZone()
   const editing = useEntryEditing(tracker)
   const { labels, running } = tracker
   // The running timer heads the list, and its day is one of the recent days, so on Stop its row
   // simply becomes a finished one instead of the list growing a day.
   const entries =
     tracker.entries && running
-      ? keepRecentDays([running, ...tracker.entries], RECENT_DAYS)
+      ? keepRecentDays([running, ...tracker.entries], RECENT_DAYS, timeZone)
       : tracker.entries
   const now = useNow(running !== null)
   const collapse = useDayCollapse(entries)

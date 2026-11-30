@@ -4,7 +4,15 @@ import { toast } from "@ui-sdk/react/toast"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { LABEL_COLORS, matchesFilter, OfflineError, type Api, type Entry, type Label } from "@/lib/api"
 import { filterKey, type HistoryData } from "@/lib/history-query"
-import { dateKey, keepRecentDays, rangeToInstants, startOfDay, type DayRange } from "@/lib/time"
+import { listRecentDays, type RecentData } from "@/lib/recent"
+import {
+  dateKey,
+  keepRecentDays,
+  rangeToInstants,
+  rangeToInstantsIn,
+  type DayRange,
+} from "@/lib/time"
+import { useTimeZone } from "./time-zone"
 
 type Data = { labels: Label[]; running: Entry | null; entries: Entry[] | null }
 
@@ -20,27 +28,6 @@ const byNewest = (a: Entry, b: Entry) =>
 
 const byName = (a: Label, b: Label) => a.name.localeCompare(b.name)
 
-// How many of the newest entries Recent asks for first: enough to hold two days almost always.
-export const RECENT_PAGE = 50
-
-// The finished entries of the `days` most recent local days that have any. One request for the
-// newest entries usually covers them: when an older entry comes after the kept days, or there are
-// no more entries, those days are whole. Only when the page ends inside them (a very busy day)
-// does it look for where the days start, one small request per day, then lists them.
-async function listRecentDays(api: Api, days: number) {
-  const newest = await api.listEntries({ labelIds: [], limit: RECENT_PAGE })
-  const kept = keepRecentDays(newest, days)
-  if (newest.length < RECENT_PAGE || kept.length < newest.length) return kept
-
-  let from: string | undefined
-  for (let day = 0; day < days; day++) {
-    const [latest] = await api.listEntries({ to: from, labelIds: [], limit: 1 })
-    if (!latest) break
-    from = startOfDay(latest.startedAt)
-  }
-  return from ? api.listEntries({ from, labelIds: [] }) : []
-}
-
 // Every change shows at once and is sent in the background, one write at a time so they reach
 // the server in the order they were made. A failed write shows a toast, and the data is read
 // again once the writes settle, which undoes whatever the server refused.
@@ -51,6 +38,10 @@ export type TrackerOptions = {
   // Labels and entries the server already read for these filters. The page starts with them and
   // reads only the running timer, which is always read fresh.
   initial?: HistoryData
+  // The Timer page's: labels, Recent's days and the running timer, read in the page's time zone.
+  // The page starts with all three, and still reads the running timer again at once, since it may
+  // have been started or stopped elsewhere since.
+  initialRecent?: RecentData
   // Called once a run of writes reaches the server, so cached pages can be cleared.
   onWritesSettled?: () => void
 }
@@ -60,18 +51,29 @@ const noLabels: string[] = []
 function useTracker(
   api: Api,
   { range, labelIds = noLabels, days }: TrackerQuery,
-  { initial, onWritesSettled }: TrackerOptions = {}
+  { initial, initialRecent, onWritesSettled }: TrackerOptions = {}
 ) {
-  const { from, to } = range ? rangeToInstants(range) : { from: undefined, to: undefined }
+  // The page's time zone: the user's, from the tz cookie, so days here match the server's.
+  const timeZone = useTimeZone()
+  const { from, to } = range
+    ? timeZone
+      ? rangeToInstantsIn(range, timeZone)
+      : rangeToInstants(range)
+    : { from: undefined, to: undefined }
   // The server's data fits only when it read the same instants: on a first visit it may not have
   // known the time zone yet.
   const seeded = initial?.filterKey === filterKey(from, to, labelIds) ? initial : undefined
+  // Recent's days fit only when the server read them in the same zone the page shows.
+  const seededRecent =
+    days !== undefined && initialRecent?.timeZone === timeZone ? initialRecent : undefined
   const [data, setData] = useState<Data>(() =>
-    seeded
-      ? { labels: seeded.labels, running: null, entries: seeded.entries }
-      : { labels: [], running: null, entries: null }
+    seededRecent
+      ? { labels: seededRecent.labels, running: seededRecent.running, entries: seededRecent.entries }
+      : seeded
+        ? { labels: seeded.labels, running: null, entries: seeded.entries }
+        : { labels: [], running: null, entries: null }
   )
-  const startsSeeded = useRef(seeded !== undefined)
+  const startsSeeded = useRef(seeded !== undefined || seededRecent !== undefined)
   const dataRef = useRef(data)
   const queue = useRef(Promise.resolve())
   const pending = useRef(0)
@@ -97,7 +99,7 @@ function useTracker(
         const [labels, running, entries] = await Promise.all([
           api.listLabels(),
           api.getRunning(),
-          days ? listRecentDays(api, days) : api.listEntries({ from, to, labelIds }),
+          days ? listRecentDays(api, days, timeZone) : api.listEntries({ from, to, labelIds }),
         ])
         if (read !== reads.current) return
         // A read that crossed a write could undo it on screen: read again once the writes settle.
@@ -112,7 +114,7 @@ function useTracker(
       }
       return
     }
-  }, [api, from, to, labelIds, days])
+  }, [api, from, to, labelIds, days, timeZone])
 
   const loadRef = useRef(load)
   useEffect(() => {
@@ -176,7 +178,7 @@ function useTracker(
     const rest = entries.filter((other) => other.id !== entry.id)
     if (!matchesFilter(entry, filter)) return rest
     const sorted = [...rest, entry].sort(byNewest)
-    return days ? keepRecentDays(sorted, days) : sorted
+    return days ? keepRecentDays(sorted, days, timeZone) : sorted
   }
   // Whether removing `id` from the list empties its day, so Recent must read again for an older
   // day to take its place. Changes inside a day, or that only add, keep the list right by
@@ -185,10 +187,10 @@ function useTracker(
     if (days === undefined) return false
     const listed = dataRef.current.entries?.find((entry) => entry.id === id)
     if (!listed) return false
-    const day = dateKey(new Date(listed.startedAt))
-    if (nextStartedAt && dateKey(new Date(nextStartedAt)) === day) return false
+    const day = dateKey(new Date(listed.startedAt), timeZone)
+    if (nextStartedAt && dateKey(new Date(nextStartedAt), timeZone) === day) return false
     return !dataRef.current.entries?.some(
-      (entry) => entry.id !== id && dateKey(new Date(entry.startedAt)) === day
+      (entry) => entry.id !== id && dateKey(new Date(entry.startedAt), timeZone) === day
     )
   }
   const stopRunning = (current: Data, at: string): Data =>

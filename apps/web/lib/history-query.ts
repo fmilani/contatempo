@@ -36,6 +36,9 @@ export function serializeHistoryQuery({ range, labelIds }: HistoryQuery) {
 // differ. The running timer isn't included: it changes by the second, so it's always read fresh.
 export type HistoryData = {
   filterKey: string
+  // The user's time zone, from the tz cookie, which the server read the days in. Undefined before
+  // the browser has set it: then nothing time-based is rendered on the server.
+  timeZone?: string
   labels: import("./api").Label[]
   entries: import("./api").Entry[]
 }

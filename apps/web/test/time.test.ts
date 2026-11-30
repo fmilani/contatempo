@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
 import {
+  dateKey,
   durationOf,
   formatClock,
   formatDuration,
@@ -88,4 +89,19 @@ test("a day range in a time zone becomes the instants that zone's days start", a
   expect(isTimeZone("America/Sao_Paulo")).toBe(true)
   expect(isTimeZone("Not/AZone")).toBe(false)
   expect(isTimeZone(undefined)).toBe(false)
+})
+
+test("days and their starts can be read in a given time zone", () => {
+  // 2026-11-27 23:30 UTC is still the 27th in São Paulo, already the 28th in Tokyo.
+  const late = new Date("2026-11-27T23:30:00Z")
+  expect(dateKey(late, "UTC")).toBe("2026-11-27")
+  expect(dateKey(late, "America/Sao_Paulo")).toBe("2026-11-27")
+  expect(dateKey(late, "Asia/Tokyo")).toBe("2026-11-28")
+  expect(startOfDay(late.toISOString(), "Asia/Tokyo")).toBe("2026-11-27T15:00:00.000Z")
+  expect(startOfDay(late.toISOString(), "America/Sao_Paulo")).toBe("2026-11-27T03:00:00.000Z")
+
+  // The same entries fall into different days, so a zone keeps different ones.
+  const entries = ["2026-11-27T23:30:00Z", "2026-11-27T10:00:00Z", "2026-11-26T10:00:00Z"].map((startedAt) => ({ startedAt }))
+  expect(keepRecentDays(entries, 2, "UTC")).toHaveLength(3)
+  expect(keepRecentDays(entries, 2, "Asia/Tokyo")).toHaveLength(2)
 })

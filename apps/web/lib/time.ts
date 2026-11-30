@@ -14,22 +14,31 @@ export function formatDuration(ms: number) {
   return `${seconds}s`
 }
 
-export function dateKey(date: Date) {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+// A date's day as YYYY-MM-DD. In the machine's own time zone, or in `timeZone` when given: the
+// server runs in UTC, so it passes the user's zone to group entries into the same days.
+export function dateKey(date: Date, timeZone?: string) {
+  if (!timeZone) return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+  const { year, month, day } = zoneParts(timeZone, date.getTime())
+  return `${year}-${pad(month)}-${pad(day)}`
 }
 
-// The start of the local day an instant falls on, as an instant.
-export function startOfDay(iso: string) {
+// The start of the local day an instant falls on, as an instant, in `timeZone` when given.
+export function startOfDay(iso: string, timeZone?: string) {
+  if (timeZone) return startOfDayIn(dateKey(new Date(iso), timeZone), timeZone)
   const date = new Date(iso)
   date.setHours(0, 0, 0, 0)
   return date.toISOString()
 }
 
 // The entries of the first `days` local days in a list ordered newest first.
-export function keepRecentDays<T extends { startedAt: string }>(entries: T[], days: number) {
+export function keepRecentDays<T extends { startedAt: string }>(
+  entries: T[],
+  days: number,
+  timeZone?: string
+) {
   const kept = new Set<string>()
   return entries.filter((entry) => {
-    const key = dateKey(new Date(entry.startedAt))
+    const key = dateKey(new Date(entry.startedAt), timeZone)
     if (kept.size < days) kept.add(key)
     return kept.has(key)
   })
@@ -87,9 +96,9 @@ export function durationOf(entry: { startedAt: string; endedAt: string | null },
   return Math.max(0, end - Date.parse(entry.startedAt))
 }
 
-// How far `timeZone` is ahead of UTC at `instant`, in ms, from the wall time Intl gives there.
-function zoneOffset(timeZone: string, instant: number) {
-  const parts = Object.fromEntries(
+// The wall clock in `timeZone` at `instant`: its year, month, day, hour, minute and second.
+function zoneParts(timeZone: string, instant: number) {
+  return Object.fromEntries(
     new Intl.DateTimeFormat("en-US", {
       timeZone,
       hourCycle: "h23",
@@ -101,8 +110,14 @@ function zoneOffset(timeZone: string, instant: number) {
       second: "2-digit",
     })
       .formatToParts(instant)
+      .filter((part) => part.type !== "literal")
       .map((part) => [part.type, Number(part.value)])
-  )
+  ) as Record<"year" | "month" | "day" | "hour" | "minute" | "second", number>
+}
+
+// How far `timeZone` is ahead of UTC at `instant`, in ms, from the wall time Intl gives there.
+function zoneOffset(timeZone: string, instant: number) {
+  const parts = zoneParts(timeZone, instant)
   const wall = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
   return wall - Math.floor(instant / 1000) * 1000
 }

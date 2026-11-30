@@ -10,6 +10,7 @@ import {
   type HistoryQuery,
 } from "@/lib/history-query"
 import { useApi } from "./api-context"
+import { TimeZoneProvider } from "./time-zone"
 import { HistoryView } from "./tracker"
 
 // The filters live in the URL. They're kept in state too, so a change shows at once rather than
@@ -37,14 +38,18 @@ function HistoryRoute({ initial }: { initial?: HistoryData }) {
     window.history.replaceState(null, "", key ? `${pathname}?${key}` : pathname)
   }
 
+  // The page shows times in the zone the server read them in, so its HTML matches the first render.
+  // Without one, nothing time-based came from the server, and the browser's own zone is used.
   return (
-    <HistoryView
-      api={api}
-      query={query}
-      onQueryChange={change}
-      initial={initial}
-      onWritesSettled={() => void writesSettled()}
-    />
+    <TimeZoneProvider timeZone={initial?.timeZone}>
+      <HistoryView
+        api={api}
+        query={query}
+        onQueryChange={change}
+        initial={initial?.timeZone ? initial : undefined}
+        onWritesSettled={() => void writesSettled()}
+      />
+    </TimeZoneProvider>
   )
 }
 

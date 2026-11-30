@@ -19,14 +19,15 @@ export async function getHistoryData(query: string): Promise<HistoryData> {
   cacheLife({ stale: 3600 })
 
   const { range, labelIds } = parseHistoryQuery(new URLSearchParams(query))
-  const zone = (await cookies()).get(TIME_ZONE_COOKIE)?.value
+  const cookie = (await cookies()).get(TIME_ZONE_COOKIE)?.value
+  const timeZone = isTimeZone(cookie) ? cookie : undefined
   const instants: { from?: string; to?: string } = range
-    ? rangeToInstantsIn(range, isTimeZone(zone) ? zone : "UTC")
+    ? rangeToInstantsIn(range, timeZone ?? "UTC")
     : {}
   const api = createApi(await createReadClient())
   const [labels, entries] = await Promise.all([
     api.listLabels(),
     api.listEntries({ ...instants, labelIds }),
   ])
-  return { filterKey: filterKey(instants.from, instants.to, labelIds), labels, entries }
+  return { filterKey: filterKey(instants.from, instants.to, labelIds), timeZone, labels, entries }
 }

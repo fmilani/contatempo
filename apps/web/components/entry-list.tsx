@@ -14,7 +14,7 @@ import {
   TimelineTitle,
 } from "@ui-sdk/react/timeline"
 import type { Entry, Label } from "@/lib/api"
-import { dateKey, durationOf, formatDuration } from "@/lib/time"
+import { dateKey, durationOf, formatDuration, startOfDay } from "@/lib/time"
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react"
 import {
   isBlank,
@@ -25,6 +25,7 @@ import {
 import { DescriptionInput, DescriptionText } from "./description-input"
 import { ChevronDownIcon, CollapseAllIcon, ExpandAllIcon, TrashIcon } from "./icons"
 import { LabelDot } from "./label-picker"
+import { useTimeFormats, useTimeZone, type TimeFormats } from "./time-zone"
 
 type EntryListProps = {
   entries: Entry[]
@@ -39,53 +40,46 @@ type EntryListProps = {
   collapse?: DayCollapse
 }
 
-const dayFormat = new Intl.DateTimeFormat(undefined, {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-})
-// Shorter day names on narrow screens, so a day's name fits on one line with its entry count and
-// total. The year is left out there; screen readers still get the full date.
-const shortDayFormat = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-})
-const timeFormat = new Intl.DateTimeFormat(undefined, {
-  hour: "numeric",
-  minute: "2-digit",
-})
-// Two-digit hours in the list, so the times line up row under row: 09:05, not 9:05.
-const rowTimeFormat = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-})
-
 // How an entry is named to screen readers and agents: its description, with labels as #name.
-function entryName(entry: Entry, labels: Map<string, Label> = new Map()) {
+function entryName(entry: Entry, labels: Map<string, Label>, formats: TimeFormats) {
   const start = new Date(entry.startedAt)
   const description = readableDescription(entry.description, labels).trim()
-  return `${description || "entry"} at ${timeFormat.format(start)}, ${dayFormat.format(start)}`
+  return `${description || "entry"} at ${formats.time.format(start)}, ${formats.day.format(start)}`
 }
 
-// The time editor shows the same clock as the list: the browser's language and its 12 or 24 hours.
-const rowTimeOptions = rowTimeFormat.resolvedOptions()
-const rowHourCycle = rowTimeOptions.hourCycle === "h11" || rowTimeOptions.hourCycle === "h12" ? 12 : 24
 const pad2 = (n: number) => String(n).padStart(2, "0")
-const toClock = (iso: string) => {
-  const date = new Date(iso)
-  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`
+
+// The hour and minute of an instant, as HH:MM, in the page's time zone.
+function toClock(iso: string, timeZone: string | undefined) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).formatToParts(new Date(iso))
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value)
+  return `${pad2(get("hour"))}:${pad2(get("minute"))}`
 }
 
 type Edge = "start" | "end"
 
-// A new time on the same day as the old one. The seconds go, since the editor shows minutes.
-function withClock(iso: string, clock: string) {
+// A new time on the same day as the old one, in the page's time zone. The seconds go, since the
+// editor shows minutes.
+function withClock(iso: string, clock: string, timeZone: string | undefined) {
   const [hours, minutes] = clock.split(":").map(Number)
-  const date = new Date(iso)
-  date.setHours(hours, minutes, 0, 0)
-  return date.toISOString()
+  if (!timeZone) {
+    const date = new Date(iso)
+    date.setHours(hours, minutes, 0, 0)
+    return date.toISOString()
+  }
+  const dayStart = Date.parse(startOfDay(iso, timeZone))
+  // The wall clock time on that day: from the day's start, then corrected for a daylight saving
+  // change in between, the way startOfDay handles the day itself.
+  const guess = dayStart + (hours * 60 + minutes) * 60_000
+  const drift = toClock(new Date(guess).toISOString(), timeZone)
+  const [driftHours, driftMinutes] = drift.split(":").map(Number)
+  const off = (driftHours * 60 + driftMinutes - (hours * 60 + minutes)) * 60_000
+  return new Date(guess - off).toISOString()
 }
 
 // The times typed so far. A time not touched yet is missing; one partly typed is null. Either
@@ -117,8 +111,10 @@ function EditableTimes({
   byId: Map<string, Label>
   onSave: (entry: Entry) => void
 }) {
+  const formats = useTimeFormats()
+  const { timeZone } = formats
   const endedAt = entry.endedAt as string
-  const saved = { start: toClock(entry.startedAt), end: toClock(endedAt) }
+  const saved = { start: toClock(entry.startedAt, timeZone), end: toClock(endedAt, timeZone) }
   const [editing, setEditing] = useState<Editing | null>(null)
   const [invalid, setInvalid] = useState(false)
   const [controller] = useState(createTimeInputController)
@@ -157,9 +153,10 @@ function EditableTimes({
       ...entry,
       startedAt:
         draft.start && draft.start !== saved.start
-          ? withClock(entry.startedAt, draft.start)
+          ? withClock(entry.startedAt, draft.start, timeZone)
           : entry.startedAt,
-      endedAt: draft.end && draft.end !== saved.end ? withClock(endedAt, draft.end) : endedAt,
+      endedAt:
+        draft.end && draft.end !== saved.end ? withClock(endedAt, draft.end, timeZone) : endedAt,
     }
   }
 
@@ -236,12 +233,12 @@ function EditableTimes({
           controller={controller}
           className="entry-time-edit"
           style={{ width: editing.width }}
-          aria-label={`${edge === "start" ? "Start" : "End"} time of ${entryName(entry, byId)}`}
+          aria-label={`${edge === "start" ? "Start" : "End"} time of ${entryName(entry, byId, formats)}`}
           aria-invalid={invalid || undefined}
           data-bad={invalid ? "" : undefined}
           title={invalid ? "The end can't be before the start" : undefined}
-          locale={rowTimeOptions.locale}
-          hourCycle={rowHourCycle}
+          locale={formats.rowLocale}
+          hourCycle={formats.rowHourCycle}
           value={edge in editing.draft ? (editing.draft[edge] ?? null) : saved[edge]}
           onValueChange={(value) => {
             setInvalid(false)
@@ -258,7 +255,7 @@ function EditableTimes({
     // The other time shows what was typed in it, while the two are one edit.
     const shownEntry = draftEntry(editing?.draft ?? {})
     const iso = edge === "start" ? shownEntry.startedAt : shownEntry.endedAt
-    const shown = rowTimeFormat.format(new Date(iso as string))
+    const shown = formats.row.format(new Date(iso as string))
     return (
       <button
         ref={edge === "start" ? startButton : endButton}
@@ -266,8 +263,8 @@ function EditableTimes({
         className="entry-time"
         aria-label={
           edge === "start"
-            ? `Change start time of ${entryName(entry, byId)}`
-            : `Change end time of ${entryName(entry, byId)}, ended ${shown}`
+            ? `Change start time of ${entryName(entry, byId, formats)}`
+            : `Change end time of ${entryName(entry, byId, formats)}, ended ${shown}`
         }
         onPointerDown={() => {
           if (!otherOpen) return
@@ -330,13 +327,14 @@ function RowTimes({
   byId: Map<string, Label>
   onSave?: (entry: Entry) => void
 }) {
+  const formats = useTimeFormats()
   if (entry.endedAt && onSave) return <EditableTimes entry={entry} byId={byId} onSave={onSave} />
   return (
     <span className="entry-times tabular-nums text-sm text-(--ui-muted-foreground)">
-      {rowTimeFormat.format(new Date(entry.startedAt))}
+      {formats.row.format(new Date(entry.startedAt))}
       <span className="entry-dash">–</span>
       {entry.endedAt ? (
-        rowTimeFormat.format(new Date(entry.endedAt))
+        formats.row.format(new Date(entry.endedAt))
       ) : (
         <span className="inline-flex items-center gap-1.5">
           <span aria-hidden="true" className="live-dot" />
@@ -363,6 +361,7 @@ function EditableDescription({
   onSave: (entry: Entry) => void
   onCreateLabel: (name: string) => Label
 }) {
+  const formats = useTimeFormats()
   const [editing, setEditing] = useState(false)
   // The text's height when it was pressed. The editor fills in a moment after it appears, and
   // keeping this height meanwhile stops the row shrinking, which would scroll the page.
@@ -404,7 +403,7 @@ function EditableDescription({
           editorRef={editorRef}
           focusAtEnd
           className="description-editor"
-          aria-label={`Description of ${entryName(entry, byId)}`}
+          aria-label={`Description of ${entryName(entry, byId, formats)}`}
           placeholder="No description. Type # for labels"
           defaultValue={entry.description}
           labels={labels}
@@ -432,7 +431,7 @@ function EditableDescription({
       ref={buttonRef}
       className="entry-desc"
       data-empty={isBlank(entry.description) ? "" : undefined}
-      aria-label={`Change description of ${entryName(entry, byId)}`}
+      aria-label={`Change description of ${entryName(entry, byId, formats)}`}
       onClick={(event) => {
         setHeight(event.currentTarget.getBoundingClientRect().height)
         closed.current = false
@@ -513,10 +512,10 @@ function dayDescription(total: number, open: boolean, labels: Label[]) {
     : `${tracked}, entries hidden`
 }
 
-function groupByDay(entries: Entry[]) {
+function groupByDay(entries: Entry[], timeZone: string | undefined) {
   const days = new Map<string, Entry[]>()
   for (const entry of entries) {
-    const key = dateKey(new Date(entry.startedAt))
+    const key = dateKey(new Date(entry.startedAt), timeZone)
     days.set(key, [...(days.get(key) ?? []), entry])
   }
   return days
@@ -525,8 +524,9 @@ function groupByDay(entries: Entry[]) {
 // Which days are collapsed, by date. Days start open, and stay as you left them while the list
 // updates. The page holds it, so the list and its collapse-all toggle share it.
 function useDayCollapse(entries: Entry[] | null) {
+  const timeZone = useTimeZone()
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set())
-  const keys = entries ? [...groupByDay(entries).keys()] : []
+  const keys = entries ? [...groupByDay(entries, timeZone).keys()] : []
   const allClosed = keys.length > 0 && keys.every((key) => closed.has(key))
   return {
     closed,
@@ -574,8 +574,9 @@ function EntryList({
   now,
   collapse: shared,
 }: EntryListProps) {
+  const formats = useTimeFormats()
   const byId = new Map(labels.map((label) => [label.id, label]))
-  const days = groupByDay(entries)
+  const days = groupByDay(entries, formats.timeZone)
   const own = useDayCollapse(entries)
   const collapse = shared ?? own
   const { closed } = collapse
@@ -640,9 +641,9 @@ function EntryList({
                   title={`${open ? "Collapse" : "Expand"} · ${keyText} ${anyOpen ? "collapses" : "expands"} all days`}
                 >
                   <time id={`day-date-${key}`} dateTime={key} className="day-date">
-                    <span className="day-name-long">{dayFormat.format(first)}</span>
+                    <span className="day-name-long">{formats.day.format(first)}</span>
                     <span className="day-name-short" aria-hidden="true">
-                      {shortDayFormat.format(first)}
+                      {formats.shortDay.format(first)}
                     </span>
                   </time>
                   <ChevronDownIcon />
@@ -707,8 +708,8 @@ function EntryList({
                           {onDelete ? (
                             <Button
                               className="entry-delete"
-                              aria-label={`Delete ${entryName(entry, byId)}`}
-                              data-agent-confirm={`Deletes the entry ${entryName(entry, byId)}`}
+                              aria-label={`Delete ${entryName(entry, byId, formats)}`}
+                              data-agent-confirm={`Deletes the entry ${entryName(entry, byId, formats)}`}
                               onClick={() => onDelete(entry)}
                             >
                               <TrashIcon />

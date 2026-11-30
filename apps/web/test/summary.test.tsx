@@ -158,3 +158,41 @@ test("a collapsed day names its top label, shows a few more as dots, and counts 
   ])
   expect(header.querySelector(".day-label-more")?.textContent).toBe("+3")
 })
+
+test("the list shows times and days in the page's time zone, not the machine's", async () => {
+  const { TimeZoneProvider } = await import("@/components/time-zone")
+  // 14:00 UTC on the 27th: 23:00 that day in Tokyo, 11:00 in São Paulo.
+  const entry: Entry = { id: "z", description: "Zoned", labelIds: [], startedAt: "2026-11-27T14:00:00Z", endedAt: "2026-11-27T14:40:00Z" }
+  const { unmount } = render(
+    <TimeZoneProvider timeZone="Asia/Tokyo">
+      <EntryList entries={[entry]} labels={[]} />
+    </TimeZoneProvider>
+  )
+  expect(document.querySelector(".entry-times")?.textContent).toMatch(/^11:00 PM\s*–\s*11:40 PM$/)
+  expect(document.querySelector("time")?.getAttribute("dateTime")).toBe("2026-11-27")
+  unmount()
+
+  // An entry at 23:30 UTC is on the 28th in Tokyo.
+  render(
+    <TimeZoneProvider timeZone="Asia/Tokyo">
+      <EntryList entries={[{ ...entry, startedAt: "2026-11-27T23:30:00Z", endedAt: "2026-11-28T00:10:00Z" }]} labels={[]} />
+    </TimeZoneProvider>
+  )
+  expect(document.querySelector("time")?.getAttribute("dateTime")).toBe("2026-11-28")
+})
+
+test("editing a time in the list keeps it in the page's time zone", async () => {
+  const { TimeZoneProvider } = await import("@/components/time-zone")
+  const user = userEvent.setup()
+  const saved: Entry[] = []
+  const entry: Entry = { id: "z", description: "Zoned", labelIds: [], startedAt: "2026-11-27T14:00:00Z", endedAt: "2026-11-27T14:40:00Z" }
+  render(
+    <TimeZoneProvider timeZone="Asia/Tokyo">
+      <EntryList entries={[entry]} labels={[]} onSave={(next) => saved.push(next)} onCreateLabel={() => ({ id: "x", name: "x", color: "#000000" })} />
+    </TimeZoneProvider>
+  )
+  // The start is 11:00 PM in Tokyo; 10:15 PM there is 13:15 UTC, on the same day.
+  await user.click(screen.getByRole("button", { name: /^Change start time of Zoned/ }))
+  await user.keyboard("1015p{Enter}")
+  expect(saved.at(-1)?.startedAt).toBe("2026-11-27T13:15:00.000Z")
+})

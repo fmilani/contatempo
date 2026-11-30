@@ -1,11 +1,19 @@
 import { Suspense } from "react"
+import { RECENT_DAYS } from "@/components/recent-days"
 import { TimerRoute } from "@/components/timer-route"
+import { getRecentData } from "@/lib/server/recent"
 
-// The date picker isn't on this page any more, but the timer reads the clock as it renders.
+// The labels, Recent's days and the running timer are read on the server and cached per user in
+// the browser, so the Timer tab is prefetched with them. Only they wait behind the fallback.
 export default function TimerPage() {
   return (
     <Suspense>
-      <TimerRoute />
+      <Timer />
     </Suspense>
   )
+}
+
+async function Timer() {
+  const data = await getRecentData(RECENT_DAYS)
+  return <TimerRoute initial={data ?? undefined} />
 }

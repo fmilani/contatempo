@@ -691,6 +691,71 @@ a[data-slot="button"] {
   }
 }
 
+/* Each entry in a day. On touch screens a finished one swipes left over a red Delete behind it;
+   swiped past half its width, it deletes on release. */
+.entry-item {
+  position: relative;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ui-border);
+  touch-action: pan-y;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.entry-swipe-content {
+  position: relative;
+  background: var(--ui-background);
+  transform: translateX(var(--swipe-x, 0px));
+  transition: transform 200ms ease;
+
+  &[data-swiping] {
+    transition: none;
+  }
+}
+
+.entry-swipe-actions {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  /* One red in both themes: the dark theme's destructive red is too light for white text. */
+  background: #c81e1e;
+}
+
+/* While a release would delete, the red fills the row, so it's clear before letting go. */
+.entry-item:has(.entry-swipe-content[data-full]) .entry-swipe-actions {
+  inset-inline-start: 0;
+  justify-content: flex-end;
+}
+
+.entry-swipe-delete {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  width: 5rem;
+  border: 0;
+  background: transparent;
+  color: white;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+
+  & svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-swipe-content {
+    transition: none;
+  }
+}
+
 /* The running timer's row isn't a button: it shows the entry while it counts. */
 .entry-row[data-running] {
   font-size: var(--ui-font-size);

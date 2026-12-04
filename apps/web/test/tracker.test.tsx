@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { OverlayHost } from "@ui-sdk/react/overlays"
@@ -1449,6 +1449,53 @@ test("the trash deletes an entry at once, and Undo puts it back as it was", asyn
   await waitFor(() => expect(byId(stored(), "e2")).toEqual(entries[1]))
   expect(await screen.findByText("Invoices")).toBeTruthy()
   expect(summary().getByText("4 entries")).toBeTruthy()
+})
+
+// Swipes a row toward the start with a finger, the way a phone sends it.
+function swipeRow(name: string, distance: number) {
+  const row = screen
+    .getByRole("button", { name: new RegExp(`^Change description of ${name} at`) })
+    .closest("li") as HTMLElement
+  row.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: 300, height: 60 })
+  const actions = row.querySelector<HTMLElement>(".entry-swipe-actions")!
+  actions.getBoundingClientRect = () => DOMRect.fromRect({ x: 220, y: 0, width: 80, height: 60 })
+  Object.defineProperty(actions, "offsetWidth", { value: 80 })
+  const at = (x: number) => ({ pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, clientX: x, clientY: 30 })
+  const content = row.querySelector<HTMLElement>(".entry-swipe-content")!
+  fireEvent.pointerDown(content, at(280))
+  for (let step = 1; step <= 10; step++) fireEvent.pointerMove(content, at(280 - (distance * step) / 10))
+  fireEvent.pointerUp(content, at(280 - distance))
+  return row
+}
+
+test("on a phone, swiping a row past half its width deletes it at once", async () => {
+  const { entries: stored } = await setupHistory()
+
+  swipeRow("Invoices", 200)
+  await waitFor(() => expect(stored().map((entry) => entry.id)).toEqual(["e1", "e3", "e4"]))
+  await waitFor(() => expect(screen.getAllByText("Deleted “Invoices”").length).toBeGreaterThan(0))
+})
+
+test("on a phone, a short swipe shows Delete without deleting, and a mouse drag doesn't swipe", async () => {
+  const { user, entries: stored } = await setupHistory()
+
+  const row = swipeRow("Invoices", 90)
+  const content = row.querySelector<HTMLElement>(".entry-swipe-content")!
+  await waitFor(() => expect(content.dataset.swipe).toBe("end"))
+  expect(stored()).toHaveLength(4)
+  await user.click(row.querySelector<HTMLElement>(".entry-swipe-delete")!)
+  await waitFor(() => expect(stored().map((entry) => entry.id)).toEqual(["e1", "e3", "e4"]))
+
+  const other = screen
+    .getByRole("button", { name: /^Change description of Planning at/ })
+    .closest("li")!
+  const mouse = (x: number) => ({ pointerId: 2, pointerType: "mouse", button: 0, clientX: x, clientY: 30 })
+  const otherContent = other.querySelector<HTMLElement>(".entry-swipe-content")!
+  fireEvent.pointerDown(otherContent, mouse(280))
+  for (let x = 260; x >= 40; x -= 20) fireEvent.pointerMove(otherContent, mouse(x))
+  fireEvent.pointerUp(otherContent, mouse(40))
+  expect(otherContent.dataset.swipe).toBeUndefined()
+  expect(stored()).toHaveLength(3)
 })
 
 test("the running row has no trash", async () => {

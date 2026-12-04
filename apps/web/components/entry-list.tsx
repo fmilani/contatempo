@@ -23,6 +23,7 @@ import {
   readableDescription,
 } from "@/lib/description"
 import { DescriptionInput, DescriptionText } from "./description-input"
+import { EntrySwipe, EntrySwipeActions, EntrySwipeContent, EntrySwipeRow } from "./entry-swipe"
 import { ChevronDownIcon, CollapseAllIcon, ExpandAllIcon, TrashIcon } from "./icons"
 import { LabelDot } from "./label-picker"
 import { useTimeFormats, useTimeZone, type TimeFormats } from "./time-zone"
@@ -604,9 +605,9 @@ function EntryList({
   // useShortcutHint wraps the keys in invisible direction marks, which show as boxes in a title.
   const keyText = hint.text.replace(/[\u2066-\u2069]/g, "")
 
-  return (
-    // One point per day, with that day's entries under it. Arrow keys move between days, Tab goes
-    // from a day to its header button, which collapses it, and then into its entries.
+  // One point per day, with that day's entries under it. Arrow keys move between days, Tab goes
+  // from a day to its header button, which collapses it, and then into its entries.
+  const timeline = (
     <Timeline
       ref={listRef}
       aria-label="Entries by day"
@@ -680,10 +681,10 @@ function EntryList({
               </TimelineDescription>
               <CollapsiblePanel className="day-panel">
                 <ul className="day-entries">
-                  {dayEntries.map((entry) => (
-                    <li key={entry.id} className="border-b border-(--ui-border) last:border-b-0">
-                      {entry.endedAt === null || !onSave || !onCreateLabel ? (
-                        // The running timer is edited on its card, so its row only shows it.
+                  {dayEntries.map((entry) =>
+                    entry.endedAt === null || !onSave || !onCreateLabel ? (
+                      // The running timer is edited on its card, so its row only shows it.
+                      <li key={entry.id} className="entry-item">
                         <div
                           className="entry-row"
                           data-running={entry.endedAt === null ? "" : undefined}
@@ -692,33 +693,58 @@ function EntryList({
                           <RowContent entry={entry} byId={byId} now={now} />
                           <RowTimes entry={entry} byId={byId} />
                         </div>
-                      ) : (
-                        // The times and the description are buttons that edit in place, and the
-                        // trash at the end deletes. The rest of the row does nothing.
-                        <div className="entry-row" data-entry-id={entry.id}>
-                          <RowContent entry={entry} byId={byId} now={now} editable />
-                          <RowTimes entry={entry} byId={byId} onSave={onSave} />
-                          <EditableDescription
-                            entry={entry}
-                            labels={labels}
-                            byId={byId}
-                            onSave={onSave}
-                            onCreateLabel={onCreateLabel}
-                          />
-                          {onDelete ? (
-                            <Button
-                              className="entry-delete"
-                              aria-label={`Delete ${entryName(entry, byId, formats)}`}
-                              data-agent-confirm={`Deletes the entry ${entryName(entry, byId, formats)}`}
+                      </li>
+                    ) : (
+                      <EntrySwipeRow key={entry.id} value={entry.id} className="entry-item">
+                        {onDelete ? (
+                          // Touch only. The trash in the row does the same for everyone else and
+                          // for screen readers, so this copy is hidden from them.
+                          <EntrySwipeActions
+                            id={`swipe-${entry.id}`}
+                            row={entry.id}
+                            side="end"
+                            className="entry-swipe-actions"
+                            aria-hidden="true"
+                          >
+                            <button
+                              type="button"
+                              tabIndex={-1}
+                              className="entry-swipe-delete"
                               onClick={() => onDelete(entry)}
                             >
                               <TrashIcon />
-                            </Button>
-                          ) : null}
-                        </div>
-                      )}
-                    </li>
-                  ))}
+                              Delete
+                            </button>
+                          </EntrySwipeActions>
+                        ) : null}
+                        <EntrySwipeContent value={entry.id} className="entry-swipe-content">
+                          {/* The times and the description are buttons that edit in place, and
+                              the trash at the end deletes. The rest of the row does nothing. */}
+                          <div className="entry-row" data-entry-id={entry.id}>
+                            <RowContent entry={entry} byId={byId} now={now} editable />
+                            <RowTimes entry={entry} byId={byId} onSave={onSave} />
+                            <EditableDescription
+                              entry={entry}
+                              labels={labels}
+                              byId={byId}
+                              onSave={onSave}
+                              onCreateLabel={onCreateLabel}
+                            />
+                            {onDelete ? (
+                              <Button
+                                className="entry-delete"
+                                aria-label={`Delete ${entryName(entry, byId, formats)}`}
+                                data-agent-confirm={`Deletes the entry ${entryName(entry, byId, formats)}`}
+                                onClick={() => onDelete(entry)}
+                              >
+                                <TrashIcon />
+                              </Button>
+                            ) : null}
+                          </div>
+                        </EntrySwipeContent>
+                      </EntrySwipeRow>
+                    )
+                  )}
                 </ul>
               </CollapsiblePanel>
             </Collapsible>
@@ -726,6 +752,18 @@ function EntryList({
         )
       })}
     </Timeline>
+  )
+
+  // One swipe instance for the whole list, so opening a row's Delete closes any other's.
+  return (
+    <EntrySwipe
+      onDelete={(id) => {
+        const entry = entries.find((each) => each.id === id)
+        if (entry) onDelete?.(entry)
+      }}
+    >
+      {timeline}
+    </EntrySwipe>
   )
 }
 

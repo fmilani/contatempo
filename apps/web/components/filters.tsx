@@ -28,6 +28,7 @@ type FiltersProps = {
 
 function Filters({ labels, range, labelIds, onRangeChange, onLabelIdsChange }: FiltersProps) {
   const [presets, setPresets] = useState<ReturnType<typeof rangePresets>>([])
+  const [field, setField] = useState<HTMLElement | null>(null)
 
   return (
     <section aria-label="Filters" className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
@@ -45,18 +46,21 @@ function Filters({ labels, range, labelIds, onRangeChange, onLabelIdsChange }: F
             onValueChange={(value) => onRangeChange(value as DayRange | null)}
             onOpenChange={(open) => open && setPresets(rangePresets(new Date()))}
           >
-            <div role="group" aria-labelledby="filter-dates" className="flex items-center gap-1 max-sm:gap-0.5">
-              <DatePickerInput aria-label="From date" placeholder="From" className="min-w-0 flex-[1_1_0]" />
-              <span aria-hidden="true">–</span>
-              {/* web.css tucks Clear and the trigger into the input right before them, and pads
-                  every input beside them to make room, so only the end input shares their wrapper. */}
-              <div className="flex min-w-0 flex-[1_1_3.75rem] items-center">
+            {/* One box, like the label filter beside it: the calendar button, both dates, and Clear.
+                The dates sit in their own wrapper, so web.css doesn't tuck the buttons into an
+                input as it does for a single date. */}
+            <div ref={setField} role="group" aria-labelledby="filter-dates" className="date-range">
+              <DatePickerTrigger />
+              <span className="date-range-dates">
+                <DatePickerInput aria-label="From date" placeholder="From" />
+                <span aria-hidden="true" className="date-range-to">
+                  →
+                </span>
                 <DatePickerInput end aria-label="To date" placeholder="To" />
-                <DatePickerClear aria-label="Clear dates" />
-                <DatePickerTrigger />
-              </div>
+              </span>
+              <DatePickerClear aria-label="Clear dates" />
             </div>
-            <DatePickerContent>
+            <DatePickerContent anchor={field}>
               <CalendarPrevious>
                 <ChevronLeftIcon />
               </CalendarPrevious>

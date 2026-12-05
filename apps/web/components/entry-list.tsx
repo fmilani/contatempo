@@ -719,7 +719,8 @@ function EntryList({
                         ) : null}
                         <EntrySwipeContent value={entry.id} className="entry-swipe-content">
                           {/* The times and the description are buttons that edit in place, and
-                              the trash at the end deletes. The rest of the row does nothing. */}
+                              the trash before the duration deletes. The rest of the row does
+                              nothing. On touch screens the trash is only for screen readers. */}
                           <div className="entry-row" data-entry-id={entry.id}>
                             <RowContent entry={entry} byId={byId} now={now} editable />
                             <RowTimes entry={entry} byId={byId} onSave={onSave} />

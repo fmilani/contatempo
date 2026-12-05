@@ -357,13 +357,14 @@ a[data-slot="button"] {
   }
 }
 
-/* A list row: the times, the description and the duration, with a trash button at the end. The
-   times and the description are buttons that turn into inputs in place, each in its own cell. */
+/* A list row: the times, the description, a trash button and the duration. The duration comes
+   last, so it lines up with the day's total above. The times and the description are buttons
+   that turn into inputs in place, each in its own cell. */
 .entry-row {
   --row-pad-block: 0.625rem;
   --row-pad-inline: 0.5rem;
   display: grid;
-  grid-template-columns: 9.5rem minmax(0, 1fr) 4rem 1.75rem;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 1.75rem 4rem;
   column-gap: 1rem;
   align-items: baseline;
   padding: var(--row-pad-block) var(--row-pad-inline);
@@ -378,12 +379,12 @@ a[data-slot="button"] {
     grid-row: 1;
   }
 
-  & > .entry-duration {
+  & > .entry-delete {
     grid-column: 3;
     grid-row: 1;
   }
 
-  & > .entry-delete {
+  & > .entry-duration {
     grid-column: 4;
     grid-row: 1;
   }
@@ -617,8 +618,8 @@ a[data-slot="button"] {
   }
 }
 
-/* Deletes the entry, with Undo in a toast. On a mouse it shows on hover or keyboard focus; on
-   touch screens it's always there. */
+/* Deletes the entry, with Undo in a toast. On a mouse it shows on hover or keyboard focus. Touch
+   screens swipe the row instead, so there it's only for screen readers (see below). */
 .entry-delete {
   display: inline-flex;
   align-items: center;
@@ -659,7 +660,7 @@ a[data-slot="button"] {
   }
 }
 
-/* Narrow screens: the times, the duration and the trash share the first line, the description
+/* Narrow screens: the times, the trash and the duration share the first line, the description
    takes the whole second one. */
 @media (max-width: 30rem) {
   .entry-row {
@@ -679,14 +680,46 @@ a[data-slot="button"] {
       grid-row: 2;
     }
 
-    & > .entry-duration {
+    & > .entry-delete {
       grid-column: 2;
       grid-row: 1;
     }
 
-    & > .entry-delete {
+    & > .entry-duration {
       grid-column: 3;
       grid-row: 1;
+    }
+  }
+}
+
+/* Touch screens delete by swiping the row, so the trash leaves the layout. It stays in the page,
+   visually hidden, because the swipe can't be done with a screen reader and the swipe's own
+   Delete is hidden from them. */
+@media (hover: none) and (pointer: coarse) {
+  .entry-row {
+    grid-template-columns: 9.5rem minmax(0, 1fr) 4rem;
+
+    & > .entry-duration {
+      grid-column: 3;
+    }
+  }
+
+  .entry-delete {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (max-width: 30rem) {
+  .entry-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    & > .entry-duration {
+      grid-column: 2;
     }
   }
 }

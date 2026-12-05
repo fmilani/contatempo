@@ -78,13 +78,13 @@ test.each(["/track", "/history"])("%s renders on the server as the browser shows
 // Next keeps a page you've opened mounted, hidden, while you're on the other tab, so returning to
 // it shows its own state and its browser read updates it. Clearing the cache matters for a tab not
 // opened yet, whose prefetched copy holds data from before the change: that's this case.
-test("a change made on History shows at once on a Timer tab not opened yet", async () => {
+test("a change made on History shows at once on a Track tab not opened yet", async () => {
   const { context, id } = await signedInBrowser()
   const page = await context.newPage()
   const nav = (name: string) => page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name }).click()
   await page.goto(appUrl + "/history")
   await page.getByText("Afternoon").first().waitFor()
-  // Let the Timer tab's prefetch land, so it's cached with the old description.
+  // Let the Track tab's prefetch land, so it's cached with the old description.
   await page.waitForTimeout(1500)
 
   await page.getByRole("button", { name: /^Change description of Afternoon/ }).click()
@@ -95,9 +95,9 @@ test("a change made on History shows at once on a Timer tab not opened yet", asy
     .toBe("Afternoon edited")
   await page.waitForTimeout(1000)
 
-  // The Timer tab's prefetched copy was cleared once the write landed and fetched again, so it
+  // The Track tab's prefetched copy was cleared once the write landed and fetched again, so it
   // opens with the change; a stale copy would show the old text until the browser's read lands.
-  await nav("Timer")
+  await nav("Track")
   await page.getByRole("heading", { name: "Recent" }).waitFor()
   expect(await page.getByText("Afternoon edited").filter({ visible: true }).count()).toBe(1)
   expect(await page.getByText(/^Afternoon$/).filter({ visible: true }).count()).toBe(0)

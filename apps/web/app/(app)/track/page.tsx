@@ -4,7 +4,7 @@ import { TimerRoute } from "@/components/timer-route"
 import { getRecentData } from "@/lib/server/recent"
 
 // The labels, Recent's days and the running timer are read on the server and cached per user in
-// the browser, so the Timer tab is prefetched with them. Only they wait behind the fallback.
+// the browser, so the Track tab is prefetched with them. Only they wait behind the fallback.
 export default function TimerPage() {
   return (
     <Suspense>

@@ -12,7 +12,7 @@ import { ApiProvider } from "./api-context"
 import { ThemeToggle } from "./theme-toggle"
 
 const pages = [
-  { href: "/track", label: "Timer" },
+  { href: "/track", label: "Track" },
   { href: "/history", label: "History" },
 ] as const
 

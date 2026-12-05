@@ -134,11 +134,11 @@ body {
   padding: 0;
   border-radius: 9999px;
 
+  /* The icon's path already sits right of its box's center, so the triangle's middle, not its
+     box, is centered, which is what looks centered. */
   & svg {
     width: 2rem;
     height: 2rem;
-    /* The triangle's weight sits left of its box; this centers it by eye. */
-    translate: 0.125rem 0;
   }
 }
 

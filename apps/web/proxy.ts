@@ -30,7 +30,7 @@ export async function proxy(request: NextRequest) {
     !signedIn && pathname !== "/login" && !pathname.startsWith("/auth/")
       ? "/login"
       : signedIn && pathname === "/login"
-        ? "/"
+        ? "/track"
         : null
   if (!redirectTo) return response
 
@@ -39,6 +39,8 @@ export async function proxy(request: NextRequest) {
   return redirect
 }
 
+// Every page but the home page, which is public and static: `.+` leaves out `/` itself, so it's
+// served without waiting on a session check.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).+)"],
 }

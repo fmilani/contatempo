@@ -8,5 +8,5 @@ import { revalidatePath } from "next/cache"
 // revalidatePath docs); both are named so the intent survives if Next narrows that.
 export async function writesSettled() {
   revalidatePath("/history")
-  revalidatePath("/")
+  revalidatePath("/track")
 }

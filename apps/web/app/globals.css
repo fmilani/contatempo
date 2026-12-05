@@ -110,6 +110,38 @@ body {
   gap: 0.5rem;
 }
 
+/* The home page: the name and the play button, centered on the screen. */
+.home {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2rem;
+  padding: 2rem 1rem;
+}
+
+.home-name {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.home-play {
+  width: 5rem;
+  height: 5rem;
+  padding: 0;
+  border-radius: 9999px;
+
+  & svg {
+    width: 2rem;
+    height: 2rem;
+    /* The triangle's weight sits left of its box; this centers it by eye. */
+    translate: 0.125rem 0;
+  }
+}
+
 .timer-toggle {
   position: relative;
   width: var(--timer-button);

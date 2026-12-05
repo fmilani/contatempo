@@ -50,7 +50,7 @@ async function signedInBrowser(): Promise<{ context: BrowserContext; id: string 
   return { context, id: user.id }
 }
 
-test.each(["/", "/history"])("%s renders on the server as the browser shows it, with no hydration error", async (path) => {
+test.each(["/track", "/history"])("%s renders on the server as the browser shows it, with no hydration error", async (path) => {
   const { context } = await signedInBrowser()
   const page = await context.newPage()
   const errors: string[] = []

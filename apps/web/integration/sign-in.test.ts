@@ -89,12 +89,21 @@ async function userIdOf(email: string) {
   return data.users.find((user) => user.email === email)?.id
 }
 
-test("signed out, every page goes to the login page", async () => {
+test("signed out, every app page goes to the login page", async () => {
   const page = await browser.newPage()
-  for (const path of ["/", "/history"]) {
+  for (const path of ["/track", "/history"]) {
     await page.goto(`${appUrl}${path}`)
     expect(new URL(page.url()).pathname, path).toBe("/login")
   }
+  await page.close()
+})
+
+test("the home page is public: signed out, its play button goes to the login page", async () => {
+  const page = await browser.newPage()
+  await page.goto(`${appUrl}/`)
+  expect(new URL(page.url()).pathname).toBe("/")
+  await page.getByRole("link", { name: "Sign in to start tracking" }).click()
+  await page.waitForURL((url) => url.pathname === "/login")
   await page.close()
 })
 
@@ -111,13 +120,13 @@ test("a magic link signs a new person in, and they land on the timer", async () 
 
   await page.goto(link)
   await page.getByRole("button", { name: "Start timer" }).waitFor()
-  expect(new URL(page.url()).pathname).toBe("/")
+  expect(new URL(page.url()).pathname).toBe("/track")
   const id = await userIdOf(email)
   expect(id).toBeTruthy()
 
   // Signed in, the login page sends you back to the app, and the session survives a reload.
   await page.goto(`${appUrl}/login`)
-  expect(new URL(page.url()).pathname).toBe("/")
+  expect(new URL(page.url()).pathname).toBe("/track")
   await page.reload()
   await page.getByRole("button", { name: "Start timer" }).waitFor()
 
@@ -127,6 +136,16 @@ test("a magic link signs a new person in, and they land on the timer", async () 
   await expect
     .poll(async () => (await admin().from("time_entries").select("user_id").eq("user_id", id!)).data?.length)
     .toBe(1)
+
+  // Stopped, the home page's play button opens the timer and starts a new one at once.
+  await page.getByRole("button", { name: "Stop timer" }).click()
+  await page.goto(`${appUrl}/`)
+  await page.getByRole("link", { name: "Start tracking" }).click()
+  await page.waitForURL((url) => url.pathname === "/track")
+  await page.getByRole("button", { name: "Stop timer" }).waitFor()
+  await expect
+    .poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length)
+    .toBe(2)
 
   // Signing out ends the session: the app's pages go back to the login page.
   await page.getByRole("button", { name: "Sign out" }).click()
@@ -161,7 +180,7 @@ test("a made-up callback code doesn't sign anyone in", async () => {
   await page.goto(`${appUrl}/auth/callback?code=${crypto.randomUUID()}`)
   expect(new URL(page.url()).pathname).toBe("/login")
   await page.getByText(/invalid or has expired/i).waitFor()
-  await page.goto(`${appUrl}/`)
+  await page.goto(`${appUrl}/track`)
   expect(new URL(page.url()).pathname).toBe("/login")
   await context.close()
 })

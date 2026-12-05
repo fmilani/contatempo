@@ -27,12 +27,15 @@ const entries: Entry[] = [
 ]
 
 // The timer page: the start/stop card and the most recent entries.
-async function setup(seed = { labels: [work, admin], entries }) {
+async function setup(
+  seed = { labels: [work, admin], entries },
+  takeStartRequest?: () => string | null
+) {
   const fake = createFakeApi(seed)
   const user = userEvent.setup()
   render(
     <>
-      <TimerView api={fake.api} />
+      <TimerView api={fake.api} takeStartRequest={takeStartRequest} />
       <OverlayHost />
     </>
   )
@@ -307,6 +310,42 @@ test("an agent can find every control, start and stop a timer, and needs a perso
   const removed = await agent.act(remove)
   expect(removed.ok, removed.error?.message).toBe(true)
   await waitFor(() => expect(stored().some((entry) => entry.id === "e3")).toBe(false))
+})
+
+// The home page's play button opens the timer page asking it to start, from the moment it was pressed.
+test("opened from the play button, the timer page starts a timer from the press", async () => {
+  const pressed = new Date(Date.now() - 2000).toISOString()
+  const take = vi.fn(() => pressed)
+  const { entries: stored } = await setup(undefined, take)
+
+  await screen.findByRole("timer", { name: "Elapsed time" })
+  expect(take).toHaveBeenCalledTimes(1)
+  await waitFor(() =>
+    expect(stored().find((entry) => entry.endedAt === null)?.startedAt).toBe(pressed)
+  )
+  // The description takes focus, as when Start is pressed.
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "What are you working on?" }))
+  )
+})
+
+test("opened from the play button with a timer already running, it keeps that one", async () => {
+  const take = vi.fn(() => new Date().toISOString())
+  const running: Entry = { id: "r", description: "Already going", labelIds: [], startedAt: at(12, 12), endedAt: null }
+  const { entries: stored } = await setup({ labels: [work], entries: [running] }, take)
+
+  await screen.findByRole("timer", { name: "Elapsed time" })
+  await waitFor(() => expect(take).toHaveBeenCalledTimes(1))
+  expect(stored().filter((entry) => entry.endedAt === null)).toEqual([running])
+})
+
+test("opened without the play button, the timer page doesn't start one", async () => {
+  const take = vi.fn(() => null)
+  const { entries: stored } = await setup(undefined, take)
+
+  await waitFor(() => expect(take).toHaveBeenCalledTimes(1))
+  expect(screen.getByRole("button", { name: "Start timer" })).toBeTruthy()
+  expect(stored().some((entry) => entry.endedAt === null)).toBe(false)
 })
 
 test("start, typing, labels, stop and delete all show before the server answers", async () => {

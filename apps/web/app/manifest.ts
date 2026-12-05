@@ -6,7 +6,8 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "contatempo",
     short_name: "contatempo",
     description: "A simple time tracker.",
-    start_url: "/",
+    // Opened from the home screen, the app goes straight to the timer, as it did before the home page.
+    start_url: "/track",
     display: "standalone",
     background_color: "#ffffff",
     theme_color: "#ffffff",

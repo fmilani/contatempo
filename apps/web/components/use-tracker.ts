@@ -202,8 +202,10 @@ function useTracker(
     ...data,
     filter,
 
-    start() {
-      const now = new Date().toISOString()
+    // `at` is when to start from, now unless given, like the moment the home page's play button
+    // was pressed.
+    start(at?: string) {
+      const now = at ?? new Date().toISOString()
       const id = crypto.randomUUID()
       mutate(
         (current) => ({

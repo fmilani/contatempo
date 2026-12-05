@@ -1,6 +1,7 @@
 "use client"
 
 import { writesSettled } from "@/app/actions"
+import { takeStartRequest } from "@/lib/start-intent"
 import type { RecentData } from "@/lib/recent"
 import { useApi } from "./api-context"
 import { TimeZoneProvider } from "./time-zone"
@@ -16,6 +17,7 @@ function TimerRoute({ initial }: { initial?: RecentData }) {
         api={useApi()}
         initialRecent={initial}
         onWritesSettled={() => void writesSettled()}
+        takeStartRequest={takeStartRequest}
       />
     </TimeZoneProvider>
   )

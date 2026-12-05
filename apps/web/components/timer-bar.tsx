@@ -2,7 +2,7 @@
 
 import { Button } from "@ui-sdk/react/button"
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts"
-import { useEffect, useRef, useState, type RefObject } from "react"
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react"
 import type { Entry, Label } from "@/lib/api"
 import { durationOf, formatClock } from "@/lib/time"
 import { labelIdsIn, normalizeDescription } from "@/lib/description"
@@ -13,10 +13,14 @@ type TimerBarProps = {
   loaded: boolean
   running: Entry | null
   labels: Label[]
-  onStart: () => void
+  onStart: (at?: string) => void
   onStop: () => void
   onUpdate: (id: string, description: string, labelIds: string[]) => void
   onCreateLabel: (name: string) => Label
+  // When the home page's play button asked for a timer, if it did. Asked as soon as the page has
+  // its data, from the server's prefetched copy when there is one, so the timer starts at once; a
+  // timer already running there is kept rather than replaced.
+  takeStartRequest?: () => string | null
 }
 
 const SAVE_DELAY = 400
@@ -134,7 +138,16 @@ function RunningDetails({
   )
 }
 
-function TimerBar({ loaded, running, labels, onStart, onStop, onUpdate, onCreateLabel }: TimerBarProps) {
+function TimerBar({
+  loaded,
+  running,
+  labels,
+  onStart,
+  onStop,
+  onUpdate,
+  onCreateLabel,
+  takeStartRequest,
+}: TimerBarProps) {
   // Transitions turn on a frame after the first load, so a timer that was already running
   // appears in place instead of sliding in.
   const [animated, setAnimated] = useState(false)
@@ -155,16 +168,29 @@ function TimerBar({ loaded, running, labels, onStart, onStop, onUpdate, onCreate
   const [shown, setShown] = useState(running)
   if (running && running !== shown) setShown(running)
 
-  function toggle() {
+  function toggle(at?: string) {
     if (!running) {
       setPendingStart(true)
-      return onStart()
+      return onStart(at)
     }
     flushRef.current?.()
     onStop()
   }
 
-  useShortcut("s", toggle, {
+  // Started as if Start were pressed, so the description takes focus the same way, but timed from
+  // the tap on the home page.
+  const asked = useRef(false)
+  const startIfAsked = useEffectEvent(() => {
+    const at = takeStartRequest?.()
+    if (at && !running) toggle(at)
+  })
+  useEffect(() => {
+    if (!loaded || asked.current) return
+    asked.current = true
+    startIfAsked()
+  }, [loaded])
+
+  useShortcut("s", () => toggle(), {
     description: "Start or stop the timer",
   })
   const hint = useShortcutHint("s")
@@ -183,7 +209,7 @@ function TimerBar({ loaded, running, labels, onStart, onStop, onUpdate, onCreate
           aria-label={running ? "Stop timer" : "Start timer"}
           aria-keyshortcuts={hint.ariaKeyshortcuts}
           title={`${running ? "Stop" : "Start"} (${plain(hint.text)})`}
-          onClick={toggle}
+          onClick={() => toggle()}
         >
           <span className="timer-icon timer-icon-start">
             <PlayIcon />

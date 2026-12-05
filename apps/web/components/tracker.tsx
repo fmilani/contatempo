@@ -80,7 +80,11 @@ function TimerView({
   api,
   initialRecent,
   onWritesSettled,
-}: { api: Api } & Pick<TrackerOptions, "initialRecent" | "onWritesSettled">) {
+  takeStartRequest,
+}: { api: Api; takeStartRequest?: () => string | null } & Pick<
+  TrackerOptions,
+  "initialRecent" | "onWritesSettled"
+>) {
   const tracker = useTracker(api, recentQuery, { initialRecent, onWritesSettled })
   const timeZone = useTimeZone()
   const editing = useEntryEditing(tracker)
@@ -98,6 +102,7 @@ function TimerView({
     <>
       <TimerBar
         loaded={tracker.entries !== null}
+        takeStartRequest={takeStartRequest}
         running={running}
         labels={labels}
         onStart={tracker.start}

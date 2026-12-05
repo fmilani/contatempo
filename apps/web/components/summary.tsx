@@ -60,7 +60,9 @@ function Summary({ entries, labels, now }: { entries: Entry[]; labels: Label[]; 
     </div>
   )
 
-  if (shares.length === 0) {
+  // Time by label only says something once some of it is labelled: a bar and list that are all
+  // "No label" would just repeat the total.
+  if (perLabel.length === 0) {
     return (
       <section aria-label="Summary" className="card">
         {totals}

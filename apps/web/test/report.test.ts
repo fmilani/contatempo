@@ -76,3 +76,25 @@ test("the period reads as all time, one day, or a span", () => {
   expect(reportPeriod(["2026-11-10", "2026-11-10"], "en-US")).toBe("Nov 10, 2026")
   expect(spaces(reportPeriod(["2026-10-30", "2026-11-02"], "en-US"))).toBe("Oct 30 – Nov 2, 2026")
 })
+
+test("with no labelled time, the report leaves out the time by label", () => {
+  const unlabeled = [entry("u1", "Errands", [], "2026-11-10T12:00:00Z", "2026-11-10T13:00:00Z")]
+  const { text, html } = buildReport({ ...base, entries: unlabeled })
+  expect(text).toContain("Total tracked: 1h 00m (1 entry)")
+  expect(text).not.toContain("By label")
+  expect(text).not.toContain("No label")
+  expect(html).not.toContain("No label")
+  expect(html).not.toContain("height:8px")
+})
+
+test("with some labelled time, unlabelled time still shows as No label", () => {
+  const mixed = [
+    entry("l1", "Deep work #<label:work>", ["work"], "2026-11-10T12:00:00Z", "2026-11-10T13:00:00Z"),
+    entry("u1", "Errands", [], "2026-11-10T14:00:00Z", "2026-11-10T14:30:00Z"),
+  ]
+  const { text, html } = buildReport({ ...base, entries: mixed })
+  expect(text).toContain("Work: 1h 00m")
+  expect(text).toContain("No label: 30m")
+  expect(html).toContain("No label")
+  expect(html).toContain("height:8px")
+})

@@ -91,7 +91,9 @@ export function buildReport({ entries, labels, range, labelIds, timeZone, locale
     filterNames.length > 0 ? `Labels: ${filterNames.join(", ")}` : null,
     "",
     `Total tracked: ${formatDuration(total)} (${count})`,
-    ...(perLabel.length > 0 || unlabeled > 0
+    // Time by label only says something once some of it is labelled; all "No label" would just
+    // repeat the total.
+    ...(perLabel.length > 0
       ? [
           "",
           "By label:",
@@ -125,10 +127,14 @@ export function buildReport({ entries, labels, range, labelIds, timeZone, locale
     return escapeHtml(plain)
   }
 
-  const labelRows = [
-    ...perLabel.map(({ label, total }) => [dot(label.color) + escapeHtml(label.name), total] as const),
-    ...(unlabeled > 0 ? [[`${dot(null)}<span style="${muted}">No label</span>`, unlabeled] as const] : []),
-  ]
+  // Shown only when some time is labelled, like the text above.
+  const labelRows =
+    perLabel.length > 0
+      ? [
+          ...perLabel.map(({ label, total }) => [dot(label.color) + escapeHtml(label.name), total] as const),
+          ...(unlabeled > 0 ? [[`${dot(null)}<span style="${muted}">No label</span>`, unlabeled] as const] : []),
+        ]
+      : []
   const bar = labelRows.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-radius:4px;overflow:hidden;margin:16px 0 8px"><tr>${[
         ...perLabel.map(({ label, total: part }) => [label.color, part] as const),

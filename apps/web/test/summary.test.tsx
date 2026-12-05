@@ -129,6 +129,15 @@ test("without any time, the summary has no bar and nothing to expand", () => {
   expect(summary.queryByRole("img")).toBeNull()
 })
 
+test("with no labelled time, the summary has no bar and nothing to expand", () => {
+  const unlabeled: Entry = { ...running, id: "u", labelIds: [], endedAt: new Date(start + 30 * 60_000).toISOString() }
+  render(<Summary entries={[unlabeled]} labels={[work]} />)
+  const summary = within(screen.getByRole("region", { name: "Summary" }))
+  expect(summary.getByText("30m")).toBeTruthy()
+  expect(summary.queryByRole("button", { name: "By label" })).toBeNull()
+  expect(summary.queryByRole("img")).toBeNull()
+})
+
 test("a collapsed day names its top label, shows a few more as dots, and counts the rest", async () => {
   const user = userEvent.setup()
   const labels: Label[] = Array.from({ length: 7 }, (_, index) => ({

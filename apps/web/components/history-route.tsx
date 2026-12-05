@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation"
 import { useState } from "react"
 import { writesSettled } from "@/app/actions"
+import { emailHistoryReport } from "@/app/report-action"
 import {
   parseHistoryQuery,
   serializeHistoryQuery,
@@ -46,6 +47,7 @@ function HistoryRoute({ initial }: { initial?: HistoryData }) {
         api={api}
         query={query}
         onQueryChange={change}
+        onEmailReport={emailHistoryReport}
         initial={initial?.timeZone ? initial : undefined}
         onWritesSettled={() => void writesSettled()}
       />

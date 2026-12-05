@@ -4,7 +4,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { OverlayHost } from "@ui-sdk/react/overlays"
 import { useState } from "react"
 import { expect, test, vi } from "vitest"
-import { HistoryView, RECENT_DAYS, TimerView } from "@/components/tracker"
+import { HistoryView, RECENT_DAYS, TimerView, type EmailReport } from "@/components/tracker"
 import { RECENT_PAGE } from "@/lib/recent"
 import { emptyHistoryQuery, type HistoryQuery } from "@/lib/history-query"
 import type { Entry, Label } from "@/lib/api"
@@ -42,7 +42,11 @@ async function setup(seed = { labels: [work, admin], entries }) {
 }
 
 // The history page, with its filters held in state like the URL would hold them.
-async function setupHistory(seed = { labels: [work, admin], entries }, initial: HistoryQuery = emptyHistoryQuery) {
+async function setupHistory(
+  seed = { labels: [work, admin], entries },
+  initial: HistoryQuery = emptyHistoryQuery,
+  onEmailReport?: EmailReport
+) {
   const fake = createFakeApi(seed)
   const user = userEvent.setup()
   const queries: HistoryQuery[] = []
@@ -56,6 +60,7 @@ async function setupHistory(seed = { labels: [work, admin], entries }, initial: 
           queries.push(next)
           setQuery(next)
         }}
+        onEmailReport={onEmailReport}
       />
     )
   }
@@ -1496,6 +1501,38 @@ test("on a phone, a short swipe shows Delete without deleting, and a mouse drag 
   fireEvent.pointerUp(otherContent, mouse(40))
   expect(otherContent.dataset.swipe).toBeUndefined()
   expect(stored()).toHaveLength(3)
+})
+
+test("Email report sends the filters on screen, and says where the report went", async () => {
+  const send = vi.fn<EmailReport>(async () => ({ ok: true, to: "me@example.com" }))
+  const { user } = await setupHistory(
+    undefined,
+    { range: ["2026-11-10", "2026-11-12"], labelIds: ["work"] },
+    send
+  )
+
+  await user.click(screen.getByRole("button", { name: "Email report" }))
+  expect(send).toHaveBeenCalledWith(
+    "from=2026-11-10&to=2026-11-12&label=work",
+    expect.any(String),
+    expect.any(String)
+  )
+  await waitFor(() => expect(screen.getAllByText("Report sent to me@example.com").length).toBeGreaterThan(0))
+})
+
+test("a report that can't be sent says why", async () => {
+  const send = vi.fn<EmailReport>(async () => ({ ok: false, error: "Emailing reports isn't set up yet." }))
+  const { user } = await setupHistory(undefined, undefined, send)
+
+  await user.click(screen.getByRole("button", { name: "Email report" }))
+  await waitFor(() =>
+    expect(screen.getAllByText("Emailing reports isn't set up yet.").length).toBeGreaterThan(0)
+  )
+})
+
+test("there's no Email report without entries", async () => {
+  await setupHistory({ labels: [work], entries: [] }, undefined, async () => ({ ok: true, to: "x" }))
+  expect(screen.queryByRole("button", { name: "Email report" })).toBeNull()
 })
 
 test("the running row has no trash", async () => {

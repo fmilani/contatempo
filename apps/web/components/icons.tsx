@@ -37,3 +37,6 @@ export const SunIcon = () => (
 export const ChevronDownIcon = () => <Icon path="m6 9 6 6 6-6" />
 export const CollapseAllIcon = () => <Icon path="M7 20l5-5 5 5M7 4l5 5 5-5" />
 export const ExpandAllIcon = () => <Icon path="M7 15l5 5 5-5M7 9l5-5 5 5" />
+export const MailIcon = () => (
+  <Icon path="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM3 7l9 6 9-6" />
+)

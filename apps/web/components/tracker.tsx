@@ -3,13 +3,15 @@
 import { Button } from "@ui-sdk/react/button"
 import { useState } from "react"
 import { toast } from "@ui-sdk/react/toast"
+import type { ReportResult } from "@/app/report-action"
 import { inFilter, type Api, type Entry } from "@/lib/api"
 import { readableDescription } from "@/lib/description"
 import { keepRecentDays } from "@/lib/time"
-import type { HistoryQuery } from "@/lib/history-query"
+import { serializeHistoryQuery, type HistoryQuery } from "@/lib/history-query"
 import { EntryDialog, type EntryInput } from "./entry-dialog"
 import { CollapseAllToggle, EntryList, useDayCollapse } from "./entry-list"
 import { Filters } from "./filters"
+import { MailIcon } from "./icons"
 import { Summary } from "./summary"
 import { TimerBar } from "./timer-bar"
 import { useNow } from "./use-now"
@@ -129,13 +131,25 @@ function TimerView({
   )
 }
 
+// Sends the signed-in user a report of the History the filters show. `query` is the filters as
+// in the URL, and the zone and locale are the browser's, so the email reads like the page.
+export type EmailReport = (query: string, timeZone: string, locale: string) => Promise<ReportResult>
+
 type HistoryViewProps = {
   api: Api
   query: HistoryQuery
   onQueryChange: (query: HistoryQuery) => void
+  onEmailReport?: EmailReport
 } & TrackerOptions
 
-function HistoryView({ api, query, onQueryChange, initial, onWritesSettled }: HistoryViewProps) {
+function HistoryView({
+  api,
+  query,
+  onQueryChange,
+  onEmailReport,
+  initial,
+  onWritesSettled,
+}: HistoryViewProps) {
   const tracker = useTracker(api, query, { initial, onWritesSettled })
   const editing = useEntryEditing(tracker)
   const { labels, running, filter } = tracker
@@ -145,6 +159,20 @@ function HistoryView({ api, query, onQueryChange, initial, onWritesSettled }: Hi
   const entries = tracker.entries && live ? [live, ...tracker.entries] : tracker.entries
   const now = useNow(live !== null)
   const collapse = useDayCollapse(entries)
+  const timeZone = useTimeZone()
+
+  // The button stays busy while it sends, and the toast says where it went or what failed.
+  async function emailReport() {
+    if (!onEmailReport) return
+    const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+    try {
+      const result = await onEmailReport(serializeHistoryQuery(query), zone, navigator.language)
+      if (result.ok) toast.success(`Report sent to ${result.to}`)
+      else toast.error(result.error)
+    } catch {
+      toast.error("Couldn't send the report. Check your connection and try again.")
+    }
+  }
 
   return (
     <>
@@ -152,6 +180,13 @@ function HistoryView({ api, query, onQueryChange, initial, onWritesSettled }: Hi
         <h1 className="text-lg font-semibold">History</h1>
         <div className="flex items-center gap-2">
           {entries?.length ? <CollapseAllToggle collapse={collapse} /> : null}
+          {onEmailReport && entries?.length ? (
+            // On phones only the icon shows, so the name is set to the same words as the text.
+            <Button onClick={emailReport} aria-label="Email report" title="Email me this report">
+              <MailIcon />
+              <span className="max-sm:hidden">Email report</span>
+            </Button>
+          ) : null}
           <Button onClick={editing.addEntry}>Add entry</Button>
         </div>
       </div>

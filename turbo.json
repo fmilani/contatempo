@@ -10,6 +10,10 @@
         "$TURBO_DEFAULT$",
         ".env*"
       ],
+      "passThroughEnv": [
+        "RESEND_API_KEY",
+        "REPORT_EMAIL_FROM"
+      ],
       "outputs": [
         ".next/**",
         "!.next/cache/**",

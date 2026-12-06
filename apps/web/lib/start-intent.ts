@@ -24,10 +24,3 @@ export function takeStartRequest(now = Date.now()): string | null {
     return null
   }
 }
-
-// Whether this browser holds a Supabase session, read from its cookie without asking the server,
-// so the play button knows where to go at once. The proxy still checks it on the way in, so an
-// expired session lands on the login page anyway.
-export function hasSessionCookie(cookie: string) {
-  return /(?:^|;\s*)sb-[^=]+-auth-token(?:\.\d+)?=/.test(cookie)
-}

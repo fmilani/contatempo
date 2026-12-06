@@ -89,22 +89,53 @@ async function userIdOf(email: string) {
   return data.users.find((user) => user.email === email)?.id
 }
 
-test("signed out, every app page goes to the login page", async () => {
-  const page = await browser.newPage()
+test("signed out, the app works, keeping its entries in the browser", async () => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
   for (const path of ["/track", "/history"]) {
     await page.goto(`${appUrl}${path}`)
-    expect(new URL(page.url()).pathname, path).toBe("/login")
+    expect(new URL(page.url()).pathname, path).toBe(path)
   }
-  await page.close()
+
+  // The play button starts a timer at once, with no account.
+  await page.goto(`${appUrl}/`)
+  await page.getByRole("link", { name: "Start tracking" }).click()
+  await page.waitForURL((url) => url.pathname === "/track")
+  await page.getByRole("button", { name: "Stop timer" }).click()
+  await page.getByRole("button", { name: "Start timer" }).waitFor()
+  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
+
+  // It's still there after a reload, and History lists it, with no Email report.
+  await page.goto(`${appUrl}/history`)
+  await page.locator(".entry-row").first().waitFor()
+  expect(await page.getByRole("button", { name: "Email report" }).count()).toBe(0)
+  await context.close()
 })
 
-test("the home page is public: signed out, its play button goes to the login page", async () => {
-  const page = await browser.newPage()
-  await page.goto(`${appUrl}/`)
-  expect(new URL(page.url()).pathname).toBe("/")
-  await page.getByRole("link", { name: "Sign in to start tracking" }).click()
+test("signing in moves what was tracked in the browser into the account", async () => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const email = newEmail("move")
+
+  await page.goto(`${appUrl}/track`)
+  await page.getByRole("button", { name: "Start timer" }).click()
+  await page.getByRole("button", { name: "Stop timer" }).click()
+  await page.getByRole("button", { name: "Start timer" }).waitFor()
+
+  await page.getByRole("link", { name: "Sign in to sync" }).click()
   await page.waitForURL((url) => url.pathname === "/login")
-  await page.close()
+  await page.goto(signInLink(await requestLink(page, email)))
+  await page.getByRole("button", { name: "Sign out" }).waitFor()
+
+  const id = await userIdOf(email)
+  await expect
+    .poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length)
+    .toBe(1)
+  // Moved, not copied: signed out again, this browser starts empty.
+  await page.getByRole("button", { name: "Sign out" }).click()
+  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
+  await page.getByText("Nothing tracked yet").waitFor()
+  await context.close()
 })
 
 test("a magic link signs a new person in, and they land on the timer", async () => {
@@ -147,11 +178,9 @@ test("a magic link signs a new person in, and they land on the timer", async () 
     .poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length)
     .toBe(2)
 
-  // Signing out ends the session: the app's pages go back to the login page.
+  // Signing out ends the session: the app keeps working, on this browser's records.
   await page.getByRole("button", { name: "Sign out" }).click()
-  await page.waitForURL((url) => url.pathname === "/login")
-  await page.goto(`${appUrl}/history`)
-  expect(new URL(page.url()).pathname).toBe("/login")
+  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
   await context.close()
 })
 
@@ -181,7 +210,7 @@ test("a made-up callback code doesn't sign anyone in", async () => {
   expect(new URL(page.url()).pathname).toBe("/login")
   await page.getByText(/invalid or has expired/i).waitFor()
   await page.goto(`${appUrl}/track`)
-  expect(new URL(page.url()).pathname).toBe("/login")
+  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
   await context.close()
 })
 
@@ -194,7 +223,7 @@ test("signing in again as an existing person reaches the same account", async ()
   await page.getByRole("button", { name: "Start timer" }).waitFor()
   const first = await userIdOf(email)
   await page.getByRole("button", { name: "Sign out" }).click()
-  await page.waitForURL((url) => url.pathname === "/login")
+  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
 
   await page.goto(signInLink(await requestLink(page, email)))
   await page.getByRole("button", { name: "Start timer" }).waitFor()

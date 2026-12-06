@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from "vitest"
-import { hasSessionCookie, requestStart, takeStartRequest } from "@/lib/start-intent"
+import { hasSessionCookie } from "@/lib/session"
+import { requestStart, takeStartRequest } from "@/lib/start-intent"
 
 beforeEach(() => sessionStorage.clear())
 

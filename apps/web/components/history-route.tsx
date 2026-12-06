@@ -10,15 +10,19 @@ import {
   type HistoryData,
   type HistoryQuery,
 } from "@/lib/history-query"
-import { useApi } from "./api-context"
+import { useApi, useServerData } from "./api-context"
 import { TimeZoneProvider } from "./time-zone"
+import { useSignedIn } from "./use-signed-in"
 import { HistoryView } from "./tracker"
 
 // The filters live in the URL. They're kept in state too, so a change shows at once rather than
 // when the URL catches up, and the state follows the URL when it changes from outside, like Back.
 // `initial` is what the server read for the URL's filters, so the page starts with its entries.
-function HistoryRoute({ initial }: { initial?: HistoryData }) {
+function HistoryRoute({ initial: fromServer }: { initial?: HistoryData }) {
   const api = useApi()
+  const initial = useServerData() ? fromServer : undefined
+  // Reports are emailed to the account's address, so they need one.
+  const signedIn = useSignedIn()
   const searchParams = useSearchParams()
   const pathname = usePathname()
   const urlKey = searchParams.toString()
@@ -47,9 +51,9 @@ function HistoryRoute({ initial }: { initial?: HistoryData }) {
         api={api}
         query={query}
         onQueryChange={change}
-        onEmailReport={emailHistoryReport}
+        onEmailReport={signedIn ? emailHistoryReport : undefined}
         initial={initial?.timeZone ? initial : undefined}
-        onWritesSettled={() => void writesSettled()}
+        onWritesSettled={signedIn ? () => void writesSettled() : undefined}
       />
     </TimeZoneProvider>
   )

@@ -3,6 +3,7 @@
 import { Button } from "@ui-sdk/react/button"
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
+import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { createClient } from "@/lib/supabase/client"
 
@@ -40,7 +41,10 @@ function LoginForm({ linkFailed }: { linkFailed: boolean }) {
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 py-10">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">contatempo</h1>
-        <p className="text-(--ui-muted-foreground)">Sign in to track your time.</p>
+        <p className="text-(--ui-muted-foreground)">
+          Sign in to keep your entries in sync on every device. What you tracked in this browser
+          comes along.
+        </p>
       </div>
       <form onSubmit={sendLink} className="flex flex-col gap-3">
         <Field name="email" invalid={error ? true : undefined}>
@@ -72,6 +76,9 @@ function LoginForm({ linkFailed }: { linkFailed: boolean }) {
         <span className="h-px flex-1 bg-(--ui-border)" />
       </div>
       <Button onClick={google}>Continue with Google</Button>
+      <Link href="/track" className="text-center text-sm text-(--ui-muted-foreground) underline">
+        Keep using it without an account
+      </Link>
     </main>
   )
 }

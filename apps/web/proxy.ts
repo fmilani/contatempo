@@ -26,12 +26,9 @@ export async function proxy(request: NextRequest) {
   const signedIn = Boolean(data?.claims)
   const { pathname } = request.nextUrl
 
-  const redirectTo =
-    !signedIn && pathname !== "/login" && !pathname.startsWith("/auth/")
-      ? "/login"
-      : signedIn && pathname === "/login"
-        ? "/track"
-        : null
+  // The app works without an account, keeping records in the browser, so nothing needs a session.
+  // Only the login page sends someone who's signed in on to the timer.
+  const redirectTo = signedIn && pathname === "/login" ? "/track" : null
   if (!redirectTo) return response
 
   const redirect = NextResponse.redirect(new URL(redirectTo, request.url))

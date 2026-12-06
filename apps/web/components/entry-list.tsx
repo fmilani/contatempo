@@ -454,7 +454,7 @@ function RowContent({
   entry,
   byId,
   now,
-  editable = false,
+  editable,
 }: {
   entry: Entry
   byId: Map<string, Label>

@@ -87,7 +87,7 @@ function DescriptionInput({
   onEscape,
   onBlur,
   editorRef,
-  focusAtEnd = false,
+  focusAtEnd,
   className,
   placeholder,
   ...aria

@@ -10,7 +10,7 @@ const ServerDataContext = createContext(true)
 
 function ApiProvider({
   api,
-  serverData = true,
+  serverData,
   children,
 }: {
   api: Api
@@ -19,7 +19,7 @@ function ApiProvider({
 }) {
   return (
     <ApiContext value={api}>
-      <ServerDataContext value={serverData}>{children}</ServerDataContext>
+      <ServerDataContext value={serverData ?? true}>{children}</ServerDataContext>
     </ApiContext>
   )
 }

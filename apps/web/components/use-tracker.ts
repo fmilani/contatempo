@@ -50,9 +50,11 @@ const noLabels: string[] = []
 
 function useTracker(
   api: Api,
-  { range, labelIds = noLabels, days }: TrackerQuery,
+  query: TrackerQuery,
   { initial, initialRecent, onWritesSettled }: TrackerOptions = {}
 ) {
+  const { range, days } = query
+  const labelIds = query.labelIds ?? noLabels
   // The page's time zone: the user's, from the tz cookie, so days here match the server's.
   const timeZone = useTimeZone()
   const { from, to } = range
@@ -92,14 +94,18 @@ function useTracker(
   }
 
   const load = useCallback(async () => {
-    for (;;) {
+    // Recent's days, or the entries the filters match. Out here rather than inline, since the
+    // React Compiler can't yet compile a conditional inside a try block.
+    const readEntries = () =>
+      days ? listRecentDays(api, days, timeZone) : api.listEntries({ from, to, labelIds })
+    while (true) {
       const read = ++reads.current
       const generation = writes.current
       try {
         const [labels, running, entries] = await Promise.all([
           api.listLabels(),
           api.getRunning(),
-          days ? listRecentDays(api, days, timeZone) : api.listEntries({ from, to, labelIds }),
+          readEntries(),
         ])
         if (read !== reads.current) return
         // A read that crossed a write could undo it on screen: read again once the writes settle.

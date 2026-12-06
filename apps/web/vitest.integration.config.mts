@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vitest/config"
 
-// Tests against the real local Supabase, and the app in a browser: run with `pnpm test:integration`
-// after `pnpm exec supabase start`. They create their own users and delete them when done.
+// Tests against the real local Supabase, and the app in a browser: run with `bun run test:integration`
+// after `bunx supabase start`. They create their own users and delete them when done.
 export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL(".", import.meta.url)) } },
   test: {

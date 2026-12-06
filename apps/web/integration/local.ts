@@ -13,14 +13,14 @@ export function localStack(): Stack {
   if (stack) return stack
   let status: Record<string, string>
   try {
-    const out = execFileSync("pnpm", ["exec", "supabase", "status", "-o", "json"], {
+    const out = execFileSync("bunx", ["supabase", "status", "-o", "json"], {
       cwd: new URL("../../..", import.meta.url).pathname,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     })
     status = JSON.parse(out)
   } catch {
-    throw new Error("The local Supabase isn't running. Start it with `pnpm exec supabase start`.")
+    throw new Error("The local Supabase isn't running. Start it with `bunx supabase start`.")
   }
   stack = {
     url: status.API_URL,

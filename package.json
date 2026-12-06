@@ -1,7 +1,11 @@
 {
   "name": "contatempo",
   "private": true,
-  "packageManager": "pnpm@12.21.0",
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -12,6 +16,9 @@
     "supabase": "^3.1.0",
     "turbo": "^2.11.11"
   },
+  "trustedDependencies": [
+    "supabase"
+  ],
   "engines": {
     "node": ">=26"
   }

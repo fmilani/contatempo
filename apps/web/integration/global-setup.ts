@@ -55,12 +55,12 @@ export default async function setup(project: TestProject) {
     NEXT_TELEMETRY_DISABLED: "1",
   }
 
-  const build = spawnSync("pnpm", ["exec", "next", "build"], { cwd: appDir, env, encoding: "utf8" })
+  const build = spawnSync("bun", ["--bun", "next", "build"], { cwd: appDir, env, encoding: "utf8" })
   if (build.status !== 0) {
     throw new Error(`The app didn't build:\n${(build.stdout + build.stderr).slice(-3000)}`)
   }
 
-  const server = spawn("pnpm", ["exec", "next", "start", "-H", "127.0.0.1", "-p", String(port)], {
+  const server = spawn("bun", ["--bun", "next", "start", "-H", "127.0.0.1", "-p", String(port)], {
     cwd: appDir,
     env,
     stdio: ["ignore", "ignore", "inherit"],
@@ -70,7 +70,7 @@ export default async function setup(project: TestProject) {
   project.provide("appUrl", appUrl)
 
   return () => {
-    // The whole group: pnpm, and the next server it started.
+    // The whole group: bun, and the next server it started.
     if (server.pid) process.kill(-server.pid, "SIGTERM")
   }
 }

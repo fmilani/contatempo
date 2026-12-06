@@ -14,8 +14,8 @@ in-memory fake. They check what only the real stack can:
 ## Running them
 
 ```sh
-pnpm exec supabase start   # from the repo root, once
-pnpm test:integration      # from apps/web
+bunx supabase start        # from the repo root, once
+bun run test:integration   # from apps/web
 ```
 
 The run builds the app into `.next-integration` and serves it on a free port, so a running

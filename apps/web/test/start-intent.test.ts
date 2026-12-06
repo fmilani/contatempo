@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "vitest"
+import { beforeEach, expect, test } from "bun:test"
 import { hasSessionCookie } from "@/lib/session"
 import { requestStart, takeStartRequest } from "@/lib/start-intent"
 

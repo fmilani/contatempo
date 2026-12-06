@@ -1,0 +1,5 @@
+[test]
+# `bun test` from the repo root runs the web app's unit tests, the same as from apps/web, rather
+# than every *.test.ts it finds, which would include the integration tests that need Supabase.
+root = "apps/web/test"
+preload = ["./apps/web/test/dom.ts", "./apps/web/test/setup.ts"]

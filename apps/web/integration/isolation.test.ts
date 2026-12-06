@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "vitest"
+import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { createApi, type Api, type Entry } from "@/lib/api"
 import { admin, deleteUsers, signedInUser } from "./local"
 

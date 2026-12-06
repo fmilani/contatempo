@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { OverlayHost } from "@ui-sdk/react/overlays"
 import { useState } from "react"
-import { expect, test, vi } from "vitest"
+import { expect, setSystemTime, test, vi } from "bun:test"
 import { HistoryView, RECENT_DAYS, TimerView, type EmailReport } from "@/components/tracker"
 import { RECENT_PAGE } from "@/lib/recent"
 import { emptyHistoryQuery, type HistoryQuery } from "@/lib/history-query"
@@ -25,6 +25,10 @@ const entries: Entry[] = [
   { id: "e3", description: "Planning", labelIds: ["work", "admin"], startedAt: at(12, 9), endedAt: at(12, 10) },
   { id: "e4", description: "", labelIds: [], startedAt: at(12, 11), endedAt: at(12, 11, 15) },
 ]
+
+// Bun's fake timers take Vitest's options, shouldAdvanceTime and toFake, which its types leave out.
+const useFakeTimers = (options: { shouldAdvanceTime?: boolean; toFake?: string[] }) =>
+  (vi.useFakeTimers as (options: object) => void)(options)
 
 // The timer page: the start/stop card and the most recent entries.
 async function setup(
@@ -709,12 +713,12 @@ const runningSince = (minutes: number, labelIds = ["work"]): Entry => ({
 })
 
 test("history lists the running timer, and its time keeps counting in the row and every total", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setInterval", "clearInterval", "Date"] })
+  useFakeTimers({ shouldAdvanceTime: true, toFake: ["setInterval", "clearInterval", "Date"] })
   // Midday, so the entry from hours ago is still today: early in the morning it'd be yesterday,
   // and the day's total would miss it.
   const midday = new Date()
   midday.setHours(12, 0, 0, 0)
-  vi.setSystemTime(midday)
+  setSystemTime(midday)
   try {
     const today = new Date().toISOString()
     const finished: Entry = {
@@ -724,8 +728,10 @@ test("history lists the running timer, and its time keeps counting in the row an
       startedAt: new Date(Date.parse(today) - 3 * 3_600_000).toISOString(),
       endedAt: new Date(Date.parse(today) - 2 * 3_600_000).toISOString(),
     }
-    const { user } = await setupHistory({ labels: [work], entries: [finished, runningSince(10)] })
-    await openByLabel(user)
+    await setupHistory({ labels: [work], entries: [finished, runningSince(10)] })
+    // Bun's fake timers hold setTimeout too, which user-event waits on between steps: it moves the
+    // fake clock itself instead.
+    await openByLabel(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }))
 
     const row = screen.getByText("Live work").closest("[data-entry-id]") as HTMLElement
     expect(row.getAttribute("data-running")).toBe("")
@@ -764,7 +770,7 @@ test("the running timer is left out when it doesn't match the filters", async ()
 })
 
 test("the timer page lists the running timer first in Recent, and it keeps counting", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["setInterval", "clearInterval", "Date"] })
+  useFakeTimers({ shouldAdvanceTime: true, toFake: ["setInterval", "clearInterval", "Date"] })
   try {
     await setup({ labels: [work], entries: [entries[0], runningSince(10)] })
 
@@ -1625,10 +1631,11 @@ test("rows don't open a dialog: there's no edit button, only the times, descript
 test("the add dialog takes labels in its description, and checks the times", async () => {
   // Mid-morning, so two hours back from the end stays before the start: at 1 PM, on a 12-hour
   // clock, the hour goes 1, 12, 11 and stays PM, which is after the start.
-  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] })
+  // Only the clock is set: Bun's fake timers would hold setTimeout too, which the dialog and
+  // user-event wait on.
   const morning = new Date()
   morning.setHours(10, 0, 0, 0)
-  vi.setSystemTime(morning)
+  setSystemTime(morning)
   try {
     const { user, entries: stored } = await setupHistory({ labels: [work], entries: [] })
 
@@ -1658,7 +1665,7 @@ test("the add dialog takes labels in its description, and checks the times", asy
     )
     expect(startHour).toBeTruthy()
   } finally {
-    vi.useRealTimers()
+    setSystemTime()
   }
 })
 
@@ -1734,7 +1741,7 @@ test("the whole day header is the button: pressing its total or its dots toggles
 
   // The total is inside the button, and its name is still just the date.
   expect(toggle.querySelector(".day-total")?.textContent).toBe("2h 00m")
-  expect(toggle.getAttribute("aria-labelledby")).toBe(toggle.querySelector("time")?.id)
+  expect(toggle.getAttribute("aria-labelledby")).toBe(toggle.querySelector("time")?.id ?? null)
   // Screen readers get the total once, from the day's description, not from the visible copy.
   expect(toggle.querySelector(".day-total")?.getAttribute("aria-hidden")).toBe("true")
   expect(screen.getAllByText(/^2h 00m tracked/)).toHaveLength(1)

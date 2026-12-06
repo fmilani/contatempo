@@ -1,0 +1,5 @@
+[test]
+# The unit tests live in test/. jsdom is registered as globals first, then the setup that stands in
+# for what it lacks.
+root = "test"
+preload = ["./test/dom.ts", "./test/setup.ts"]

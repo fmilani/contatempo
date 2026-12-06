@@ -1,4 +1,4 @@
-import { expect, test } from "vitest"
+import { expect, test } from "bun:test"
 import { parseHistoryQuery, serializeHistoryQuery } from "@/lib/history-query"
 
 const parse = (search: string) => parseHistoryQuery(new URLSearchParams(search))

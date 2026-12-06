@@ -16,8 +16,9 @@ The app reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` fro
 ```bash
 bun run check-types
 bun run lint
-bun run test               # unit tests, against an in-memory fake
+bun test                   # unit tests, against an in-memory fake, in jsdom
 bun run test:integration   # against a local Supabase, see integration/README.md
 ```
 
-Tests run on Vitest under Node, through `bun run`, since they rely on its jsdom environment.
+Both run on `bun test`. The unit tests' browser is jsdom, registered as globals by `test/dom.ts`
+before `test/setup.ts`, as `bunfig.toml` says.

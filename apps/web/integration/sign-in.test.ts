@@ -1,11 +1,12 @@
 import { chromium, type Browser, type Page } from "playwright-core"
-import { afterAll, beforeAll, expect, inject, test } from "vitest"
+import { afterAll, beforeAll, expect, test } from "bun:test"
+import { poll, startedAppUrl } from "./poll"
 import { admin, deleteUsers, localStack, testEmail } from "./local"
 
 // Signs in the way a person does: the login page sends a magic link, the local Supabase's test
 // inbox (Mailpit) catches the email, and the browser follows the link through /auth/callback.
 
-const appUrl = inject("appUrl")
+const appUrl = startedAppUrl()
 let browser: Browser
 // Every address a test signs in with, from the start, so a test that fails halfway still has its
 // user deleted. The app creates the users, so they're found by address at the end.
@@ -73,7 +74,7 @@ async function requestLink(page: Page, email: string) {
   for (let attempt = 0; attempt < 5; attempt++) {
     await send.click()
     // The button is disabled while the request runs.
-    await expect.poll(() => send.getAttribute("aria-disabled"), { timeout: 15_000 }).not.toBe("true")
+    await poll(() => send.getAttribute("aria-disabled"), (value) => value !== "true", 15_000)
     if (await sent.isVisible()) return nextEmail(email, seen)
     const error = (await page.locator('[data-slot="field-error"]').allTextContents()).join(" ")
     if (!/only request this after/i.test(error)) {
@@ -128,9 +129,7 @@ test("signing in moves what was tracked in the browser into the account", async 
   await page.getByRole("button", { name: "Sign out" }).waitFor()
 
   const id = await userIdOf(email)
-  await expect
-    .poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length)
-    .toBe(1)
+  await poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length, (value) => value === 1)
   // Moved, not copied: signed out again, this browser starts empty.
   await page.getByRole("button", { name: "Sign out" }).click()
   await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
@@ -164,9 +163,7 @@ test("a magic link signs a new person in, and they land on the timer", async () 
   // What they do is saved as them: a timer started here belongs to this user.
   await page.getByRole("button", { name: "Start timer" }).click()
   await page.getByRole("button", { name: "Stop timer" }).waitFor()
-  await expect
-    .poll(async () => (await admin().from("time_entries").select("user_id").eq("user_id", id!)).data?.length)
-    .toBe(1)
+  await poll(async () => (await admin().from("time_entries").select("user_id").eq("user_id", id!)).data?.length, (value) => value === 1)
 
   // Stopped, the home page's play button opens the timer and starts a new one at once.
   await page.getByRole("button", { name: "Stop timer" }).click()
@@ -174,9 +171,7 @@ test("a magic link signs a new person in, and they land on the timer", async () 
   await page.getByRole("link", { name: "Start tracking" }).click()
   await page.waitForURL((url) => url.pathname === "/track")
   await page.getByRole("button", { name: "Stop timer" }).waitFor()
-  await expect
-    .poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length)
-    .toBe(2)
+  await poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length, (value) => value === 2)
 
   // Signing out ends the session: the app keeps working, on this browser's records.
   await page.getByRole("button", { name: "Sign out" }).click()

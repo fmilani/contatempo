@@ -1,4 +1,4 @@
-import { expect, test } from "vitest"
+import { expect, test } from "bun:test"
 import type { Entry, Label } from "@/lib/api"
 import { buildReport, REPORT_ROW_LIMIT, reportPeriod } from "@/lib/report"
 

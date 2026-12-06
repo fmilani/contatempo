@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "bun:test"
 import { AppPreferences } from "@/components/app-preferences"
 import { theme } from "@/components/theme"
 import { ThemeToggle } from "@/components/theme-toggle"

@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { expect, test } from "vitest"
+import { expect, test } from "bun:test"
 import { EntryList } from "@/components/entry-list"
 import { Summary } from "@/components/summary"
 import type { Entry, Label } from "@/lib/api"

@@ -1,13 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process"
 import { createServer } from "node:net"
-import type { TestProject } from "vitest/node"
 import { localStack } from "./local"
-
-declare module "vitest" {
-  export interface ProvidedContext {
-    appUrl: string
-  }
-}
 
 const appDir = new URL("..", import.meta.url).pathname
 // Its own build folder, so the default one and a running `next dev` are left alone.
@@ -43,7 +36,7 @@ async function waitFor(url: string, server: ChildProcess, timeoutMs: number) {
 // Builds the app against the local Supabase and serves it on a free port, for the browser tests.
 // The sign-in link goes to the app's /auth/callback on this address, so the local Supabase must
 // allow it as a redirect: supabase/config.toml lists http://127.0.0.1:*/auth/callback.
-export default async function setup(project: TestProject) {
+export default async function setup() {
   const stack = localStack()
   const port = await freePort()
   const appUrl = `http://127.0.0.1:${port}`
@@ -67,10 +60,10 @@ export default async function setup(project: TestProject) {
     detached: true,
   })
   await waitFor(`${appUrl}/login`, server, 60_000)
-  project.provide("appUrl", appUrl)
 
-  return () => {
+  return {
+    appUrl,
     // The whole group: bun, and the next server it started.
-    if (server.pid) process.kill(-server.pid, "SIGTERM")
+    stop: () => server.pid && process.kill(-server.pid, "SIGTERM"),
   }
 }

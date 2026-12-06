@@ -18,8 +18,9 @@ bunx supabase start        # from the repo root, once
 bun run test:integration   # from apps/web
 ```
 
-The run builds the app into `.next-integration` and serves it on a free port, so a running
-`next dev` is left alone. Each test makes its own users, with `it-…@example.com` addresses,
+`integration/run.ts` builds the app into `.next-integration`, serves it on a free port, so a
+running `next dev` is left alone, and runs the three files on `bun test`, one at a time, with the
+app's address in `APP_URL`. Each test makes its own users, with `it-…@example.com` addresses,
 and deletes them at the end, even when it fails. It refuses to run against anything but a
 local Supabase.
 

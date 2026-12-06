@@ -1,12 +1,13 @@
 import { chromium, type Browser, type BrowserContext } from "playwright-core"
-import { afterAll, beforeAll, expect, inject, test } from "vitest"
+import { afterAll, beforeAll, expect, test } from "bun:test"
+import { poll, startedAppUrl } from "./poll"
 import { admin, deleteUsers, localStack, signedInUser } from "./local"
 
 // The Timer and History pages are read on the server and cached per user in the browser. These
 // check what only the real app shows: the server's HTML matches what the browser renders in the
 // user's time zone, and a change made in the app reaches the other tab's cached copy.
 
-const appUrl = inject("appUrl")
+const appUrl = startedAppUrl()
 const executablePath = process.env.CHROMIUM_PATH ?? "/usr/bin/chromium"
 const zone = "Asia/Tokyo"
 let browser: Browser
@@ -90,9 +91,7 @@ test("a change made on History shows at once on a Track tab not opened yet", asy
   await page.getByRole("button", { name: /^Change description of Afternoon/ }).click()
   await page.keyboard.type(" edited")
   await page.keyboard.press("Enter")
-  await expect
-    .poll(async () => (await admin().from("time_entries").select("description").eq("user_id", id).like("description", "Afternoon%")).data?.[0]?.description)
-    .toBe("Afternoon edited")
+  await poll(async () => (await admin().from("time_entries").select("description").eq("user_id", id).like("description", "Afternoon%")).data?.[0]?.description, (value) => value === "Afternoon edited")
   await page.waitForTimeout(1000)
 
   // The Track tab's prefetched copy was cleared once the write landed and fetched again, so it

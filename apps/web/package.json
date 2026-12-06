@@ -8,8 +8,8 @@
     "start": "bun --bun next start",
     "lint": "eslint",
     "check-types": "next typegen && tsc --noEmit",
-    "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.mts"
+    "test": "bun test",
+    "test:integration": "bun integration/run.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -27,16 +27,17 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.10",
+    "@types/bun": "^1.4.5",
     "@types/node": "^26.6.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.5.0",
     "fake-indexeddb": "^6.2.9",
+    "global-jsdom": "^31.0.0",
     "jsdom": "^31.0.1",
     "playwright-core": "^1.65.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5",
-    "vitest": "^5.1.0"
+    "typescript": "^5"
   }
 }

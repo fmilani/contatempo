@@ -1,5 +1,5 @@
 import { cleanup } from "@testing-library/react"
-import { afterEach } from "vitest"
+import { afterEach } from "bun:test"
 
 declare global {
   var __UI_SDK_STRICT__: boolean | undefined
@@ -63,6 +63,9 @@ window.matchMedia = (query: string) =>
     removeListener() {},
     dispatchEvent: () => false,
   }) as MediaQueryList
+// The DOM is registered as globals, so window isn't globalThis: code that calls matchMedia bare
+// reads it here, from window, where tests swap it.
+globalThis.matchMedia = (query: string) => window.matchMedia(query)
 document.head.append(
   Object.assign(document.createElement("style"), {
     textContent: "[popover] { display: block !important }",

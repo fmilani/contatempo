@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto"
 import { IDBFactory } from "fake-indexeddb"
-import { beforeEach, expect, test } from "vitest"
+import { beforeEach, expect, test } from "bun:test"
 import type { Entry, Label } from "@/lib/api"
 import { createLocalApi } from "@/lib/local-api"
 

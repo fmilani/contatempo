@@ -8,10 +8,10 @@ import {
   DatePicker,
   DatePickerClear,
   DatePickerContent,
-  DatePickerInput,
   DatePickerPreset,
   DatePickerTrigger,
 } from "@ui-sdk/react/date-picker"
+import { DateInput, DateInputSegment } from "@ui-sdk/react/date-input"
 import { Suspense, useState } from "react"
 import type { Label } from "@/lib/api"
 import { rangePresets, type DayRange } from "@/lib/time"
@@ -26,9 +26,67 @@ type FiltersProps = {
   onLabelIdsChange: (labelIds: string[]) => void
 }
 
+const placeholders: Partial<Record<string, string>> = { month: "mm", day: "dd", year: "yyyy" }
+
+// A date typed one part at a time, each empty part showing what goes there, like mm/dd/yyyy in the
+// locale's order.
+function DateField({
+  label,
+  value,
+  min,
+  onValueChange,
+}: {
+  label: string
+  value: string | null
+  min?: string
+  onValueChange: (value: string | null) => void
+}) {
+  return (
+    <DateInput aria-label={label} value={value} min={min} onValueChange={onValueChange}>
+      {({ segments }) =>
+        segments.map((segment) =>
+          segment.editable ? (
+            <DateInputSegment
+              key={segment.key}
+              segment={segment}
+              render={(props) => <input {...props} placeholder={placeholders[segment.type]} />}
+            />
+          ) : (
+            <DateInputSegment key={segment.key} segment={segment} />
+          )
+        )
+      }
+    </DateInput>
+  )
+}
+
+const rangeKey = (range: DayRange | null) => (range ? range.join("/") : "")
+
 function Filters({ labels, range, labelIds, onRangeChange, onLabelIdsChange }: FiltersProps) {
   const [presets, setPresets] = useState<ReturnType<typeof rangePresets>>([])
   const [field, setField] = useState<HTMLElement | null>(null)
+  // What's typed in each date, kept apart from the range so a half-typed one stays as typed. They
+  // follow the range when it changes from elsewhere: the calendar, a preset, Clear or the URL.
+  const [from, setFrom] = useState<string | null>(range?.[0] ?? null)
+  const [to, setTo] = useState<string | null>(range?.[1] ?? null)
+  const [seen, setSeen] = useState(rangeKey(range))
+  if (rangeKey(range) !== seen) {
+    setSeen(rangeKey(range))
+    setFrom(range?.[0] ?? null)
+    setTo(range?.[1] ?? null)
+  }
+
+  // The range changes once both dates are whole and in order; emptying either clears it.
+  function typed(nextFrom: string | null, nextTo: string | null) {
+    setFrom(nextFrom)
+    setTo(nextTo)
+    const next: DayRange | null =
+      nextFrom && nextTo && nextFrom <= nextTo ? [nextFrom, nextTo] : null
+    if (next || (range && (!nextFrom || !nextTo))) {
+      setSeen(rangeKey(next))
+      onRangeChange(next)
+    }
+  }
 
   return (
     <section aria-label="Filters" className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
@@ -47,17 +105,20 @@ function Filters({ labels, range, labelIds, onRangeChange, onLabelIdsChange }: F
             onOpenChange={(open) => open && setPresets(rangePresets(new Date()))}
           >
             {/* One box, like the label filter beside it: the calendar button, both dates, and Clear.
-                The dates sit in their own wrapper, so web.css doesn't tuck the buttons into an
-                input as it does for a single date. */}
+                The dates are as wide as their text, so the arrow sits evenly between them. An end
+                before the start is marked and not used. */}
             <div ref={setField} role="group" aria-labelledby="filter-dates" className="date-range">
               <DatePickerTrigger />
-              <span className="date-range-dates">
-                <DatePickerInput aria-label="From date" placeholder="From" />
-                <span aria-hidden="true" className="date-range-to">
-                  →
-                </span>
-                <DatePickerInput end aria-label="To date" placeholder="To" />
+              <DateField label="From date" value={from} onValueChange={(next) => typed(next, to)} />
+              <span aria-hidden="true" className="date-range-to">
+                →
               </span>
+              <DateField
+                label="To date"
+                value={to}
+                min={from ?? undefined}
+                onValueChange={(next) => typed(from, next)}
+              />
               <DatePickerClear aria-label="Clear dates" />
             </div>
             <DatePickerContent anchor={field}>

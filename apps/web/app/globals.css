@@ -46,14 +46,15 @@ body {
 }
 
 /* The date range filter: one box with the calendar button, both dates and Clear, matching the
-   label filter beside it. The inputs inside lose their own borders; the box shows focus and an
-   invalid date instead. */
+   label filter beside it. The dates are as wide as their text, so the arrow sits evenly between
+   them, and Clear goes to the end. The date boxes inside lose their own borders; the outer box
+   shows focus and a date that can't be used instead. */
 .date-range {
   display: flex;
   align-items: center;
-  gap: 0.125rem;
+  gap: 0.5rem;
   height: calc(var(--ui-spacing) * 8);
-  padding-inline: 0.25rem;
+  padding-inline: 0.25rem 0.25rem;
   border: 1px solid var(--ui-input);
   border-radius: var(--ui-radius);
   background: var(--ui-background);
@@ -64,31 +65,52 @@ body {
     outline: 3px solid var(--ui-ring);
   }
 
-  &:has([aria-invalid="true"]) {
+  &:has([data-slot="date-input"][data-invalid]) {
     border-color: var(--ui-destructive);
   }
-}
 
-.date-range-dates {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 0.375rem;
-  min-width: 0;
-
-  & [data-slot="date-picker-input"] {
-    flex: 1 1 0;
-    min-width: 0;
+  & [data-slot="date-input"] {
+    flex-shrink: 0;
+    align-self: center;
     height: 1.75rem;
-    padding: 0 0.25rem;
+    padding: 0;
     border: 0;
     background: transparent;
     outline: none;
     box-shadow: none;
 
-    &[aria-invalid="true"] {
+    &[data-invalid] {
       color: var(--ui-destructive);
     }
+  }
+
+  /* Each part is as wide as what it shows, the placeholder or the typed number, so the slashes
+     sit evenly whatever's in them. Browsers that can't size a field to its text get widths that
+     fit either. */
+  & [data-slot="date-input-segment"] {
+    &[data-type="literal"] {
+      padding-inline: 0.125rem;
+    }
+
+    &:is([data-type="month"], [data-type="day"]) {
+      width: calc(2.6ch + 4px);
+    }
+
+    &[data-type="year"] {
+      width: calc(4.4ch + 4px);
+    }
+
+    @supports (field-sizing: content) {
+      &:not([data-type="literal"]) {
+        field-sizing: content;
+        width: auto;
+        min-width: 0;
+      }
+    }
+  }
+
+  & [data-slot="date-picker-clear"] {
+    margin-inline-start: auto;
   }
 }
 

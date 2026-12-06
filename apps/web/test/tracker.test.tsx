@@ -44,6 +44,19 @@ async function setup(
   return { ...fake, user }
 }
 
+// Types a date into the date filter's From or To, part by part, as digits in the locale's order.
+async function typeDate(user: ReturnType<typeof userEvent.setup>, name: "From date" | "To date", digits: string) {
+  const group = screen.getByRole("group", { name })
+  await user.click(within(group).getAllByRole("spinbutton")[0])
+  await user.keyboard(digits)
+}
+
+// The date filter's From as it reads, like 11/10/2026.
+const dateText = (name: "From date" | "To date") =>
+  [...screen.getByRole("group", { name }).querySelectorAll("[data-slot=date-input-segment]")]
+    .map((part) => (part instanceof HTMLInputElement ? part.value : part.textContent))
+    .join("")
+
 // The history page, with its filters held in state like the URL would hold them.
 async function setupHistory(
   seed = { labels: [work, admin], entries },
@@ -228,8 +241,8 @@ test("filters by label, matching entries with any selected label", async () => {
 test("filters by a date range that includes both days", async () => {
   const { user } = await setupHistory()
 
-  await user.type(screen.getByRole("textbox", { name: "From date" }), "11/10/2026")
-  await user.type(screen.getByRole("textbox", { name: "To date" }), "11/10/2026{Enter}")
+  await typeDate(user, "From date", "11102026")
+  await typeDate(user, "To date", "11102026")
 
   await waitFor(() => expect(summary().getByText("2 entries")).toBeTruthy())
   expect(summary().getByText("2h 00m")).toBeTruthy()
@@ -237,6 +250,19 @@ test("filters by a date range that includes both days", async () => {
 
   await user.click(screen.getByRole("button", { name: "Clear dates" }))
   await waitFor(() => expect(summary().getByText("4 entries")).toBeTruthy())
+})
+
+test("the dates show what goes in each part until typed, and an end before the start isn't used", async () => {
+  const { user, queries } = await setupHistory()
+
+  const from = within(screen.getByRole("group", { name: "From date" })).getAllByRole("spinbutton")
+  expect(from.map((part) => part.getAttribute("placeholder"))).toEqual(["mm", "dd", "yyyy"])
+
+  await typeDate(user, "From date", "11122026")
+  await typeDate(user, "To date", "11102026")
+  expect(screen.getByRole("group", { name: "To date" }).hasAttribute("data-invalid")).toBe(true)
+  expect(queries.some((query) => query.range !== null)).toBe(false)
+  expect(summary().getByText("4 entries")).toBeTruthy()
 })
 
 test("says when no entry matches the filters", async () => {
@@ -608,7 +634,7 @@ test("the history page opens with the filters from its URL", async () => {
 
   await waitFor(() => expect(summary().getByText("1 entry")).toBeTruthy())
   expect(screen.getByText("Invoices")).toBeTruthy()
-  expect(screen.getByRole("textbox", { name: "From date" })).toHaveProperty("value", "11/10/2026")
+  expect(dateText("From date")).toBe("11/10/2026")
   expect(screen.getByRole("button", { name: "Remove Admin" })).toBeTruthy()
 })
 
@@ -619,8 +645,8 @@ test("changing a filter reports the new query, for the URL", async () => {
   await user.click(await screen.findByRole("option", { name: "Admin" }))
   expect(queries.at(-1)).toEqual({ range: null, labelIds: ["admin"] })
 
-  await user.type(screen.getByRole("textbox", { name: "From date" }), "11/10/2026")
-  await user.type(screen.getByRole("textbox", { name: "To date" }), "11/12/2026{Enter}")
+  await typeDate(user, "From date", "11102026")
+  await typeDate(user, "To date", "11122026")
   await waitFor(() =>
     expect(queries.at(-1)).toEqual({ range: ["2026-11-10", "2026-11-12"], labelIds: ["admin"] })
   )

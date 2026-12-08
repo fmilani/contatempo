@@ -724,6 +724,37 @@ a[data-slot="button"] {
   }
 }
 
+/* A toast's buttons: the action, like Reload or Undo, as a solid button, and a cancel, like Later,
+   as a quiet text button of the same height beside it, rather than the close icon web.css draws
+   for a cancel without text. Both sit together at the end of the toast's last line. */
+[data-slot="toast"]:has([data-slot="toast-close"]:not(:empty)) [data-slot="toast-action"] {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+
+  &:hover {
+    background: color-mix(in oklab, var(--ui-primary) 85%, var(--ui-background));
+  }
+}
+
+[data-slot="toast-close"]:not(:empty) {
+  width: auto;
+  height: calc(var(--ui-spacing) * 7);
+  padding-inline: calc(var(--ui-spacing) * 2.5);
+  border-radius: var(--ui-radius);
+  color: var(--ui-muted-foreground);
+  font-weight: 500;
+
+  &::before {
+    display: none;
+  }
+
+  &:hover {
+    background: var(--ui-muted);
+    color: var(--ui-foreground);
+  }
+}
+
 /* Deletes the entry, with Undo in a toast. On a mouse it shows on hover or keyboard focus. Touch
    screens swipe the row instead, so there it's only for screen readers (see below). */
 .entry-delete {

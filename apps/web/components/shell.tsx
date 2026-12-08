@@ -15,6 +15,7 @@ import { moveToAccount } from "@/lib/sync"
 import { writesSettled } from "@/app/actions"
 import { ApiProvider } from "./api-context"
 import { ThemeToggle } from "./theme-toggle"
+import { UpdateNotice } from "./update-notice"
 import { useSignedIn } from "./use-signed-in"
 
 const pages = [
@@ -123,6 +124,7 @@ function Shell({ children }: { children: ReactNode }) {
         </div>
       </div>
       <OverlayHost toast={{ "data-agent-hidden": "" } as object} />
+      <UpdateNotice />
     </ApiProvider>
   )
 }

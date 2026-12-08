@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
+// Which deployment this build is: Vercel's id for it, else "development". The browser keeps the one
+// it loaded and compares it with /version's, to say when a newer one is out.
+const version = process.env.VERCEL_DEPLOYMENT_ID ?? "development";
+
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_APP_VERSION: version },
   // The integration tests build into a folder of their own, so they don't clash with `next dev`.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,

@@ -14,13 +14,14 @@ import { createClient } from "@/lib/supabase/client"
 import { moveToAccount } from "@/lib/sync"
 import { writesSettled } from "@/app/actions"
 import { ApiProvider } from "./api-context"
+import { HistoryIcon, TrackIcon } from "./icons"
 import { ThemeToggle } from "./theme-toggle"
 import { UpdateNotice } from "./update-notice"
 import { useSignedIn } from "./use-signed-in"
 
 const pages = [
-  { href: "/track", label: "Track" },
-  { href: "/history", label: "History" },
+  { href: "/track", label: "Track", Icon: TrackIcon },
+  { href: "/history", label: "History", Icon: HistoryIcon },
 ] as const
 
 const signedInNow = () => typeof document !== "undefined" && hasSessionCookie(document.cookie)
@@ -79,7 +80,7 @@ function Shell({ children }: { children: ReactNode }) {
 
   return (
     <ApiProvider api={api} serverData={generation === 0}>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
+      <div className="app-page mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-6">
         <header className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <Link href="/" className="text-xl font-semibold tracking-tight no-underline">
@@ -105,20 +106,27 @@ function Shell({ children }: { children: ReactNode }) {
               ) : null}
             </div>
           </div>
-          <nav aria-label="Pages" className="page-tabs">
-            {pages.map((page) => (
+        </header>
+        {/* The pages, as icons in a bar fixed at the bottom centre, within thumb's reach, like
+            an app's tab bar. Each is a link named by its page; the current one is filled. */}
+        <nav aria-label="Pages" className="page-tabs">
+          {pages.map(({ href, label, Icon }) => {
+            const current = pathname === href
+            return (
               <Button
-                key={page.href}
+                key={href}
                 // prefetch resolves the page's URL data ahead of the tap, so History's
                 // entries, read for its filters, are in the prefetch and the tap shows them at once.
-                render={<Link href={page.href} prefetch />}
-                aria-current={pathname === page.href ? "page" : undefined}
+                render={<Link href={href} prefetch />}
+                aria-label={label}
+                title={label}
+                aria-current={current ? "page" : undefined}
               >
-                {page.label}
+                <Icon active={current} />
               </Button>
-            ))}
-          </nav>
-        </header>
+            )
+          })}
+        </nav>
         <div key={generation} className="contents">
           {children}
         </div>

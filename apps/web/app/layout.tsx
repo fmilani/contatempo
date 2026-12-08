@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AppPreferences } from "@/components/app-preferences";
 import "./globals.css";
@@ -17,6 +17,9 @@ export const metadata: Metadata = {
   title: { default: "contatempo", template: "%s · contatempo" },
   description: "A simple time tracker.",
 };
+
+// The page reaches under the iPhone's home bar, so the tab bar can sit just above it.
+export const viewport: Viewport = { viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

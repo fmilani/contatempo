@@ -90,6 +90,19 @@ async function userIdOf(email: string) {
   return data.users.find((user) => user.email === email)?.id
 }
 
+// Signing in and out are in the account menu, at the top right.
+async function openAccountMenu(page: Page) {
+  await page.getByRole("button", { name: /^Account/ }).click()
+}
+// Signed in, the menu's button is named after the account; signed out, just "Account".
+const waitSignedIn = (page: Page) => page.getByRole("button", { name: /^Account: / }).waitFor()
+const waitSignedOut = (page: Page) => page.getByRole("button", { name: "Account", exact: true }).waitFor()
+async function signOut(page: Page) {
+  await openAccountMenu(page)
+  await page.getByRole("menuitem", { name: "Sign out" }).click()
+  await page.waitForURL((url) => url.pathname === "/")
+}
+
 test("signed out, the app works, keeping its entries in the browser", async () => {
   const context = await browser.newContext()
   const page = await context.newPage()
@@ -104,7 +117,7 @@ test("signed out, the app works, keeping its entries in the browser", async () =
   await page.waitForURL((url) => url.pathname === "/track")
   await page.getByRole("button", { name: "Stop timer" }).click()
   await page.getByRole("button", { name: "Start timer" }).waitFor()
-  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
+  await waitSignedOut(page)
 
   // It's still there after a reload, and History lists it, with no Email report.
   await page.goto(`${appUrl}/history`)
@@ -123,16 +136,18 @@ test("signing in moves what was tracked in the browser into the account", async 
   await page.getByRole("button", { name: "Stop timer" }).click()
   await page.getByRole("button", { name: "Start timer" }).waitFor()
 
-  await page.getByRole("link", { name: "Sign in to sync" }).click()
+  await openAccountMenu(page)
+  await page.getByRole("menuitem", { name: "Sign in to sync" }).click()
   await page.waitForURL((url) => url.pathname === "/login")
   await page.goto(signInLink(await requestLink(page, email)))
-  await page.getByRole("button", { name: "Sign out" }).waitFor()
+  await waitSignedIn(page)
 
   const id = await userIdOf(email)
   await poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length, (value) => value === 1)
   // Moved, not copied: signed out again, this browser starts empty.
-  await page.getByRole("button", { name: "Sign out" }).click()
-  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
+  await signOut(page)
+  await page.goto(`${appUrl}/track`)
+  await waitSignedOut(page)
   await page.getByText("Nothing tracked yet").waitFor()
   await context.close()
 })
@@ -174,8 +189,9 @@ test("a magic link signs a new person in, and they land on the timer", async () 
   await poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length, (value) => value === 2)
 
   // Signing out ends the session: the app keeps working, on this browser's records.
-  await page.getByRole("button", { name: "Sign out" }).click()
-  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
+  await signOut(page)
+  await page.goto(`${appUrl}/track`)
+  await waitSignedOut(page)
   await context.close()
 })
 
@@ -205,7 +221,7 @@ test("a made-up callback code doesn't sign anyone in", async () => {
   expect(new URL(page.url()).pathname).toBe("/login")
   await page.getByText(/invalid or has expired/i).waitFor()
   await page.goto(`${appUrl}/track`)
-  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
+  await waitSignedOut(page)
   await context.close()
 })
 
@@ -217,8 +233,9 @@ test("signing in again as an existing person reaches the same account", async ()
   await page.goto(signInLink(await requestLink(page, email)))
   await page.getByRole("button", { name: "Start timer" }).waitFor()
   const first = await userIdOf(email)
-  await page.getByRole("button", { name: "Sign out" }).click()
-  await page.getByRole("link", { name: "Sign in to sync" }).waitFor()
+  await signOut(page)
+  await page.goto(`${appUrl}/track`)
+  await waitSignedOut(page)
 
   await page.goto(signInLink(await requestLink(page, email)))
   await page.getByRole("button", { name: "Start timer" }).waitFor()

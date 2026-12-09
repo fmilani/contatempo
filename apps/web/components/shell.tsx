@@ -15,7 +15,7 @@ import { moveToAccount } from "@/lib/sync"
 import { writesSettled } from "@/app/actions"
 import { ApiProvider } from "./api-context"
 import { HistoryIcon, TrackIcon } from "./icons"
-import { ThemeToggle } from "./theme-toggle"
+import { AccountMenu } from "./account-menu"
 import { UpdateNotice } from "./update-notice"
 import { useSignedIn } from "./use-signed-in"
 
@@ -86,25 +86,16 @@ function Shell({ children }: { children: ReactNode }) {
             <Link href="/" className="text-xl font-semibold tracking-tight no-underline">
               contatempo
             </Link>
-            <div className="flex items-center gap-2">
-              <ThemeToggle />
-              {signedIn === false ? (
-                <Button render={<Link href="/login" />} title="Keep your entries in an account, on every device">
-                  Sign in to sync
-                </Button>
-              ) : signedIn ? (
-                <Button
-                  onClick={async () => {
-                    await supabase.auth.signOut()
-                    // To the home page, with a full load, not a client navigation: the storage is
-                    // picked once per load, and the router's cached pages hold the account's data.
-                    window.location.replace(new URL("/", window.location.origin))
-                  }}
-                >
-                  Sign out
-                </Button>
-              ) : null}
-            </div>
+            <AccountMenu
+              supabase={supabase}
+              signedIn={signedIn}
+              onSignOut={async () => {
+                await supabase.auth.signOut()
+                // To the home page, with a full load, not a client navigation: the storage is
+                // picked once per load, and the router's cached pages hold the account's data.
+                window.location.replace(new URL("/", window.location.origin))
+              }}
+            />
           </div>
         </header>
         {/* The pages, as icons in a bar fixed at the bottom centre, within thumb's reach, like

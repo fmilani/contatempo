@@ -451,6 +451,13 @@ a[data-slot="button"] {
   & > .google-sign-in-button {
     display: flex;
     justify-content: center;
+
+    /* Google's frame is a light-only page. Left to inherit this page's light-dark scheme, the
+       browser paints an opaque backdrop behind it in dark mode, a white box around the button.
+       Matching its scheme keeps the frame transparent; the button draws its own dark style. */
+    & iframe {
+      color-scheme: light;
+    }
   }
 }
 

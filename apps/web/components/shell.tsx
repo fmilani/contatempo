@@ -96,9 +96,9 @@ function Shell({ children }: { children: ReactNode }) {
                 <Button
                   onClick={async () => {
                     await supabase.auth.signOut()
-                    // A full load, not a client navigation: the storage is picked once per load,
-                    // and the router's cached pages hold the account's data.
-                    window.location.reload()
+                    // To the home page, with a full load, not a client navigation: the storage is
+                    // picked once per load, and the router's cached pages hold the account's data.
+                    window.location.replace(new URL("/", window.location.origin))
                   }}
                 >
                   Sign out

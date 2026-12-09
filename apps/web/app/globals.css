@@ -443,6 +443,17 @@ a[data-slot="button"] {
   text-decoration: none;
 }
 
+/* Google's sign-in button, drawn by Google in its own frame, centred where the plain one was. */
+.google-sign-in {
+  display: grid;
+  min-height: 2.75rem;
+
+  & > .google-sign-in-button {
+    display: flex;
+    justify-content: center;
+  }
+}
+
 /* The page tabs: a pill of icons fixed at the bottom centre, clear of the iPhone's home bar. The
    page keeps room under its content for it, and toasts sit above it. */
 :root {

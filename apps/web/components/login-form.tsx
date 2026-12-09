@@ -6,6 +6,7 @@ import { Input } from "@ui-sdk/react/input"
 import Link from "next/link"
 import { useState, type FormEvent } from "react"
 import { createClient } from "@/lib/supabase/client"
+import { GoogleSignIn } from "./google-sign-in"
 
 function LoginForm({ linkFailed }: { linkFailed: boolean }) {
   const [supabase] = useState(createClient)
@@ -27,14 +28,6 @@ function LoginForm({ linkFailed }: { linkFailed: boolean }) {
     setSending(false)
     setError(error?.message ?? "")
     setSentTo(error ? "" : email)
-  }
-
-  async function google() {
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: redirectTo() },
-    })
-    if (error) setError(error.message)
   }
 
   return (
@@ -75,7 +68,15 @@ function LoginForm({ linkFailed }: { linkFailed: boolean }) {
         or
         <span className="h-px flex-1 bg-(--ui-border)" />
       </div>
-      <Button onClick={google}>Continue with Google</Button>
+      <GoogleSignIn
+        supabase={supabase}
+        redirectTo={redirectTo}
+        onError={setError}
+        // A full load, like the email link's: the app picks where the records live once per load,
+        // and moves this browser's into the account. Built from the origin, since it leaves the
+        // router on purpose.
+        onSignedIn={() => window.location.replace(new URL("/track", window.location.origin))}
+      />
       <Link href="/track" className="text-center text-sm text-(--ui-muted-foreground) underline">
         Keep using it without an account
       </Link>

@@ -26,4 +26,7 @@ test("the Supabase session cookie, split into chunks or not, counts as signed in
   expect(hasSessionCookie("sb-abc123-auth-token.0=base64-x; sb-abc123-auth-token.1=y")).toBe(true)
   expect(hasSessionCookie("tz=UTC; sb-abc123-auth-token-code-verifier=abc")).toBe(false)
   expect(hasSessionCookie("")).toBe(false)
+  // An ended session can leave an empty cookie behind; it isn't a session.
+  expect(hasSessionCookie("tz=UTC; sb-abc123-auth-token=")).toBe(false)
+  expect(hasSessionCookie("sb-abc123-auth-token=; tz=UTC")).toBe(false)
 })

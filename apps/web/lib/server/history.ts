@@ -9,7 +9,7 @@ import {
   type HistoryData,
 } from "@/lib/history-query"
 import { createReadClient } from "@/lib/supabase/server"
-import { isSessionCookieName } from "@/lib/session"
+import { isSessionCookie } from "@/lib/session"
 import { isTimeZone, rangeToInstantsIn } from "@/lib/time"
 
 // Per user, so it's private: kept in the browser's router cache, never on the server, which lets
@@ -22,16 +22,21 @@ export async function getHistoryData(query: string): Promise<HistoryData | undef
   const { range, labelIds } = parseHistoryQuery(new URLSearchParams(query))
   const jar = await cookies()
   // Signed out, the records are in the browser, which reads them itself.
-  if (!jar.getAll().some(({ name }) => isSessionCookieName(name))) return undefined
+  if (!jar.getAll().some(isSessionCookie)) return undefined
   const cookie = jar.get(TIME_ZONE_COOKIE)?.value
   const timeZone = isTimeZone(cookie) ? cookie : undefined
   const instants: { from?: string; to?: string } = range
     ? rangeToInstantsIn(range, timeZone ?? "UTC")
     : {}
   const api = createApi(await createReadClient())
-  const [labels, entries] = await Promise.all([
-    api.listLabels(),
-    api.listEntries({ ...instants, labelIds }),
-  ])
-  return { filterKey: filterKey(instants.from, instants.to, labelIds), timeZone, labels, entries }
+  try {
+    const [labels, entries] = await Promise.all([
+      api.listLabels(),
+      api.listEntries({ ...instants, labelIds }),
+    ])
+    return { filterKey: filterKey(instants.from, instants.to, labelIds), timeZone, labels, entries }
+  } catch {
+    // The session ended or can't be read: the page reads in the browser instead of failing.
+    return undefined
+  }
 }

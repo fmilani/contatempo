@@ -10,7 +10,10 @@ const notice = "A new version of contatempo is available"
 // Toasts live in one shared toaster, which outlives a test's render.
 const shownToasts = () => document.querySelectorAll('[data-slot="toast"]:not([data-ending-style])').length
 
-afterEach(() => toast.dismiss())
+afterEach(() => {
+  toast.dismiss()
+  sessionStorage.clear()
+})
 
 test("a different deployment is newer; the same one, an unknown one or development isn't", () => {
   expect(isNewer("dpl_a", "dpl_b")).toBe(true)
@@ -80,3 +83,44 @@ test("coming back to the page checks again, and a version is announced once", as
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(shownToasts()).toBe(0)
 })
+
+// A deploy that reuses a cached build, or a CDN that serves the old pages a little longer, can leave
+// a reloaded page still on the old version. Reloading again wouldn't help, so the same version
+// isn't announced again in that tab.
+test("after Reload, a version the page still isn't on isn't announced again", async () => {
+  const user = userEvent.setup()
+  const first = render(
+    <>
+      <UpdateNotice loaded="dpl_a" check={async () => "dpl_b"} reload={() => {}} firstCheckAfter={0} />
+      <OverlayHost />
+    </>
+  )
+  await waitFor(() => expect(screen.getAllByText(notice).length).toBeGreaterThan(0))
+  await user.click(screen.getAllByRole("button", { name: "Reload" })[0])
+  first.unmount()
+  toast.dismiss()
+
+  // The "reloaded" page, still built from dpl_a.
+  const check = vi.fn(async () => "dpl_b")
+  render(
+    <>
+      <UpdateNotice loaded="dpl_a" check={check} firstCheckAfter={0} />
+      <OverlayHost />
+    </>
+  )
+  await waitFor(() => expect(check).toHaveBeenCalled())
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(shownToasts()).toBe(0)
+})
+
+test("a version after the one reloaded for is announced", async () => {
+  sessionStorage.setItem("contatempo:reloaded-for", "dpl_b")
+  render(
+    <>
+      <UpdateNotice loaded="dpl_a" check={async () => "dpl_c"} firstCheckAfter={0} />
+      <OverlayHost />
+    </>
+  )
+  await waitFor(() => expect(screen.getAllByText(notice).length).toBeGreaterThan(0))
+})
+

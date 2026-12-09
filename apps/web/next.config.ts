@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
-// Which deployment this build is: Vercel's id for it, else "development". The browser keeps the one
-// it loaded and compares it with /version's, to say when a newer one is out.
+// Which build this is: the id of the Vercel deployment that built it, else "development". The pages
+// and /version both carry it, so a deploy that reuses a cached build keeps the same one.
 const version = process.env.VERCEL_DEPLOYMENT_ID ?? "development";
 
 const nextConfig: NextConfig = {

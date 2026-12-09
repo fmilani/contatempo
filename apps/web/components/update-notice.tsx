@@ -6,6 +6,26 @@ import { isNewer, liveVersion, loadedVersion } from "@/lib/version"
 
 const reloadPage = () => window.location.reload()
 
+// The version a Reload was for. If the page that loads still isn't it, reloading didn't help, so
+// that version isn't announced again in this tab, rather than coming back after every reload.
+const RELOADED_FOR = "contatempo:reloaded-for"
+
+function reloadedFor() {
+  try {
+    return sessionStorage.getItem(RELOADED_FOR)
+  } catch {
+    return null
+  }
+}
+
+function rememberReload(version: string) {
+  try {
+    sessionStorage.setItem(RELOADED_FOR, version)
+  } catch {
+    // Storage can be off, as in some private modes.
+  }
+}
+
 // How often an open page checks for a new version, besides when it comes back into view.
 const CHECK_EVERY = 5 * 60_000
 
@@ -32,7 +52,7 @@ function UpdateNotice({
       checking = true
       const live = await check()
       checking = false
-      if (!isNewer(loaded, live) || live === shown) return
+      if (live === null || !isNewer(loaded, live) || live === shown || live === reloadedFor()) return
       shown = live
       toast("A new version of contatempo is available", {
         id: "update",
@@ -42,6 +62,7 @@ function UpdateNotice({
           // Leaving the page saves what's being typed, as when focus leaves a field.
           onAction: () => {
             ;(document.activeElement as HTMLElement | null)?.blur()
+            rememberReload(live)
             reload()
           },
         },

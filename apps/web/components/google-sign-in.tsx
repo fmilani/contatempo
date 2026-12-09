@@ -2,8 +2,10 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Button } from "@ui-sdk/react/button"
+import { usePreference } from "@ui-sdk/react/preferences"
 import Script from "next/script"
 import { useEffect, useRef, useState } from "react"
+import { colorScheme } from "./theme"
 
 // The Google client that signs in with its own button, set in Google Cloud. Not a secret: Google
 // shows it to anyone who signs in.
@@ -81,6 +83,8 @@ function GoogleSignIn({
   const nonce = useRef<Promise<{ raw: string; hashed: string }> | null>(null)
   const [scriptReady, setScriptReady] = useState(false)
   const [rendered, setRendered] = useState(false)
+  // The scheme showing: Google draws the button once, so it's drawn again when this changes.
+  const { resolved: resolvedScheme } = usePreference(colorScheme)
 
   useEffect(() => {
     const google = window.google
@@ -102,9 +106,11 @@ function GoogleSignIn({
           else onSignedIn()
         },
       })
-      // Dark when the system is dark and the app isn't inverted, or the other way round.
-      const inverted = document.documentElement.dataset.theme === "inverted"
-      const dark = matchMedia("(prefers-color-scheme: dark)").matches !== inverted
+      // Until the scheme is known, a moment after the page loads, the device's says.
+      const dark =
+        resolvedScheme === "unknown"
+          ? matchMedia("(prefers-color-scheme: dark)").matches
+          : resolvedScheme === "dark"
       google.accounts.id.renderButton(target, {
         type: "standard",
         theme: dark ? "filled_black" : "outline",
@@ -120,7 +126,7 @@ function GoogleSignIn({
     return () => {
       gone = true
     }
-  }, [scriptReady, supabase, onSignedIn, onError])
+  }, [scriptReady, supabase, onSignedIn, onError, resolvedScheme])
 
   async function redirectSignIn() {
     const { error } = await supabase.auth.signInWithOAuth({

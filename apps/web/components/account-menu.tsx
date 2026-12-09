@@ -1,28 +1,26 @@
 "use client"
 
 import type { SupabaseClient, User } from "@supabase/supabase-js"
+import type { ColorSchemeValue } from "@ui-sdk/core"
 import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar"
+import { Button } from "@ui-sdk/react/button"
 import {
-  Menu,
-  MenuContent,
-  MenuItem,
-  MenuItemIcon,
-  MenuSeparator,
-  MenuTrigger,
-} from "@ui-sdk/react/menu"
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@ui-sdk/react/popover"
 import { usePreference } from "@ui-sdk/react/preferences"
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control"
 import Link from "next/link"
-import { useEffect, useState, useSyncExternalStore } from "react"
-import { LogInIcon, LogOutIcon, MoonIcon, SunIcon, UserIcon } from "./icons"
-import { theme } from "./theme"
-
-const darkQuery = "(prefers-color-scheme: dark)"
-
-function subscribe(onChange: () => void) {
-  const query = window.matchMedia(darkQuery)
-  query.addEventListener("change", onChange)
-  return () => query.removeEventListener("change", onChange)
-}
+import { useEffect, useId, useState } from "react"
+import { LogInIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon, UserIcon } from "./icons"
+import { colorScheme } from "./theme"
 
 // Who's signed in, as the menu shows them: a name, an email and a picture, from the account's
 // profile, which Google fills in. Read in the browser from the session, so the server renders the
@@ -56,8 +54,9 @@ function initials(name: string) {
   return letters.toUpperCase()
 }
 
-// The account menu at the top right: the user's picture, which opens the theme choice and signing
-// in or out. Signed out, a plain person icon stands in for the picture.
+// The account menu at the top right: the user's picture, which opens who's signed in, the theme
+// and signing in or out. Signed out, a plain person icon stands in for the picture. A popover, not
+// a menu: a menu may only hold menu items, and the theme is a choice of three.
 function AccountMenu({
   supabase,
   signedIn,
@@ -68,20 +67,12 @@ function AccountMenu({
   onSignOut: () => Promise<void>
 }) {
   const profile = useProfile(supabase, signedIn)
-  const { value } = usePreference(theme)
-  const systemDark = useSyncExternalStore(subscribe, () => window.matchMedia(darkQuery).matches, () => false)
-  // The item offers the theme the page isn't showing: dark on a light page, light on a dark one.
-  const showingDark = systemDark !== (value === "inverted")
+  const { value } = usePreference(colorScheme)
+  const themeLabel = useId()
 
   return (
-    <Menu
-      onAction={(action) => {
-        if (action === "sign-out") return onSignOut()
-        // Showing dark now: back to the system's light, or away from it. Likewise for light.
-        if (action === "theme") theme.set(value === "inverted" ? "system" : "inverted")
-      }}
-    >
-      <MenuTrigger
+    <Popover>
+      <PopoverTrigger
         className="account-trigger"
         aria-label={profile ? `Account: ${profile.name}` : "Account"}
         title={profile ? profile.email : "Account"}
@@ -95,42 +86,59 @@ function AccountMenu({
             {profile ? initials(profile.name) : <UserIcon />}
           </AvatarFallback>
         </Avatar>
-      </MenuTrigger>
-      <MenuContent align="end" sideOffset={6} className="account-menu">
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={6} className="account-menu">
         {profile ? (
-          <>
-            <div className="account-who">
-              <span className="account-name">{profile.name}</span>
-              {profile.email !== profile.name ? (
-                <span className="account-email">{profile.email}</span>
-              ) : null}
-            </div>
-            <MenuSeparator />
-          </>
-        ) : null}
-        {/* Names the theme it switches to, and stays open so the change can be seen and undone. */}
-        <MenuItem value="theme" closeOnSelect={false}>
-          <MenuItemIcon>{showingDark ? <SunIcon /> : <MoonIcon />}</MenuItemIcon>
-          {showingDark ? "Light theme" : "Dark theme"}
-        </MenuItem>
-        <MenuSeparator />
-        {signedIn ? (
-          <MenuItem value="sign-out">
-            <MenuItemIcon>
-              <LogOutIcon />
-            </MenuItemIcon>
-            Sign out
-          </MenuItem>
+          <div className="account-who">
+            <PopoverTitle className="account-name">{profile.name}</PopoverTitle>
+            {profile.email !== profile.name ? (
+              <PopoverDescription className="account-email">{profile.email}</PopoverDescription>
+            ) : null}
+          </div>
         ) : (
-          <MenuItem render={<Link href="/login" />}>
-            <MenuItemIcon>
-              <LogInIcon />
-            </MenuItemIcon>
-            Sign in to sync
-          </MenuItem>
+          <PopoverTitle className="sr-only">Account</PopoverTitle>
         )}
-      </MenuContent>
-    </Menu>
+        <div className="account-theme">
+          <span id={themeLabel} className="account-theme-label">
+            Theme
+          </span>
+          <SegmentedControl<ColorSchemeValue>
+            aria-labelledby={themeLabel}
+            value={value}
+            onValueChange={(next, details) => {
+              if (next) colorScheme.set(next, { reason: "press", event: details.event })
+            }}
+          >
+            <SegmentedControlIndicator />
+            <SegmentedControlItem value="light">
+              <SunIcon />
+              Light
+            </SegmentedControlItem>
+            <SegmentedControlItem value="dark">
+              <MoonIcon />
+              Dark
+            </SegmentedControlItem>
+            <SegmentedControlItem value="system">
+              <MonitorIcon />
+              System
+            </SegmentedControlItem>
+          </SegmentedControl>
+        </div>
+        <div className="account-actions">
+          {signedIn ? (
+            <Button className="account-action" onClick={onSignOut} pendingAnnouncement="Signing out">
+              <LogOutIcon />
+              Sign out
+            </Button>
+          ) : (
+            <Button className="account-action" render={<Link href="/login" />}>
+              <LogInIcon />
+              Sign in to sync
+            </Button>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 

@@ -99,7 +99,7 @@ const waitSignedIn = (page: Page) => page.getByRole("button", { name: /^Account:
 const waitSignedOut = (page: Page) => page.getByRole("button", { name: "Account", exact: true }).waitFor()
 async function signOut(page: Page) {
   await openAccountMenu(page)
-  await page.getByRole("menuitem", { name: "Sign out" }).click()
+  await page.getByRole("button", { name: "Sign out" }).click()
   await page.waitForURL((url) => url.pathname === "/")
 }
 
@@ -137,7 +137,7 @@ test("signing in moves what was tracked in the browser into the account", async 
   await page.getByRole("button", { name: "Start timer" }).waitFor()
 
   await openAccountMenu(page)
-  await page.getByRole("menuitem", { name: "Sign in to sync" }).click()
+  await page.getByRole("link", { name: "Sign in to sync" }).click()
   await page.waitForURL((url) => url.pathname === "/login")
   await page.goto(signInLink(await requestLink(page, email)))
   await waitSignedIn(page)

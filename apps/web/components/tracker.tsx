@@ -136,6 +136,12 @@ function TimerView({
   )
 }
 
+// What's left of this month's reports, after one was sent.
+function reportsLeftText(left: number) {
+  if (left === 0) return "That was the last one this month."
+  return `${left} more ${left === 1 ? "report" : "reports"} this month.`
+}
+
 // Sends the signed-in user a report of the History the filters show. `query` is the filters as
 // in the URL, and the zone and locale are the browser's, so the email reads like the page.
 export type EmailReport = (query: string, timeZone: string, locale: string) => Promise<ReportResult>
@@ -166,14 +172,25 @@ function HistoryView({
   const collapse = useDayCollapse(entries)
   const timeZone = useTimeZone()
 
-  // The button stays busy while it sends, and the toast says where it went or what failed.
+  // Set once this month's reports are used up, so the button says so instead of trying again.
+  const [reportsUsedUp, setReportsUsedUp] = useState(false)
+
+  // The button stays busy while it sends, and the toast says where it went, how many are left this
+  // month, or what failed.
   async function emailReport() {
     if (!onEmailReport) return
     const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
     try {
       const result = await onEmailReport(serializeHistoryQuery(query), zone, navigator.language)
-      if (result.ok) toast.success(`Report sent to ${result.to}`)
-      else toast.error(result.error)
+      if (result.ok) {
+        toast.success(`Report sent to ${result.to}`, {
+          description: result.left === null ? undefined : reportsLeftText(result.left),
+        })
+        if (result.left === 0) setReportsUsedUp(true)
+      } else {
+        toast.error(result.error)
+        if (result.limitReached) setReportsUsedUp(true)
+      }
     } catch {
       toast.error("Couldn't send the report. Check your connection and try again.")
     }
@@ -187,7 +204,13 @@ function HistoryView({
           {entries?.length ? <CollapseAllToggle collapse={collapse} /> : null}
           {onEmailReport && entries?.length ? (
             // On phones only the icon shows, so the name is set to the same words as the text.
-            <Button onClick={emailReport} aria-label="Email report" title="Email me this report">
+            <Button
+              onClick={emailReport}
+              aria-label="Email report"
+              title={reportsUsedUp ? "No reports left this month" : "Email me this report"}
+              disabled={reportsUsedUp}
+              focusableWhenDisabled
+            >
               <MailIcon />
               <span className="max-sm:hidden">Email report</span>
             </Button>

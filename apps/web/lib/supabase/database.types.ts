@@ -63,6 +63,24 @@ export type Database = {
         }
         Relationships: []
       }
+      report_sends: {
+        Row: {
+          id: string
+          sent_at: string
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          sent_at?: string
+          user_id?: string
+        }
+        Update: {
+          id?: string
+          sent_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       time_entries: {
         Row: {
           created_at: string
@@ -128,6 +146,9 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_report_send: { Args: never; Returns: string | null }
+      release_report_send: { Args: { p_id: string }; Returns: undefined }
+      report_sends_left: { Args: never; Returns: number }
       replace_entry_labels: {
         Args: { p_entry_id: string; p_label_ids: string[] }
         Returns: undefined

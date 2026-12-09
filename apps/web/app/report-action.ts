@@ -7,7 +7,13 @@ import { buildReport } from "@/lib/report"
 import { createClient } from "@/lib/supabase/server"
 import { isTimeZone, rangeToInstantsIn } from "@/lib/time"
 
-export type ReportResult = { ok: true; to: string } | { ok: false; error: string }
+// How many reports a user can email a month, kept in step with the database, which enforces it.
+export const REPORTS_PER_MONTH = 5
+
+// `left` is how many sends this month are left after this one, when the count is known.
+export type ReportResult =
+  | { ok: true; to: string; left: number | null }
+  | { ok: false; error: string; limitReached?: boolean }
 
 // Emails the signed-in user the History they're looking at: `query` is the page's filters, as in
 // its URL. The entries are read here, as that user, so the report holds only their own, and it
@@ -33,6 +39,19 @@ export async function emailHistoryReport(
   const instants = range ? rangeToInstantsIn(range, zone) : {}
   const api = createApi(supabase)
 
+  // One of this month's sends, claimed before anything is read or sent, so two presses at once
+  // can't both slip past the limit. Given back below if the email doesn't go out.
+  const claim = await supabase.rpc("claim_report_send")
+  if (claim.error) return { ok: false, error: "Couldn't send the report. Try again in a moment." }
+  if (claim.data === null) {
+    return {
+      ok: false,
+      limitReached: true,
+      error: `You've emailed ${REPORTS_PER_MONTH} reports this month, the most there can be. You can send more next month.`,
+    }
+  }
+  const release = () => supabase.rpc("release_report_send", { p_id: claim.data as string })
+
   let report
   try {
     const [labels, entries, running] = await Promise.all([
@@ -52,6 +71,7 @@ export async function emailHistoryReport(
       now: Date.now(),
     })
   } catch {
+    await release()
     return { ok: false, error: "Couldn't read your entries. Try again." }
   }
 
@@ -64,9 +84,11 @@ export async function emailHistoryReport(
   })
   if (error) {
     console.error("Resend refused the report", error.name, error.message)
+    await release()
     return { ok: false, error: "Couldn't send the email. Try again in a moment." }
   }
-  return { ok: true, to }
+  const left = await supabase.rpc("report_sends_left")
+  return { ok: true, to, left: left.error ? null : left.data }
 }
 
 function safeLocale(locale: string) {

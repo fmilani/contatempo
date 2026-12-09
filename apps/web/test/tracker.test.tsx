@@ -1575,7 +1575,7 @@ test("on a phone, a short swipe shows Delete without deleting, and a mouse drag 
 })
 
 test("Email report sends the filters on screen, and says where the report went", async () => {
-  const send = vi.fn<EmailReport>(async () => ({ ok: true, to: "me@example.com" }))
+  const send = vi.fn<EmailReport>(async () => ({ ok: true, to: "me@example.com", left: 3 }))
   const { user } = await setupHistory(
     undefined,
     { range: ["2026-11-10", "2026-11-12"], labelIds: ["work"] },
@@ -1591,6 +1591,37 @@ test("Email report sends the filters on screen, and says where the report went",
   await waitFor(() => expect(screen.getAllByText("Report sent to me@example.com").length).toBeGreaterThan(0))
 })
 
+test("a sent report says how many are left this month, and the last one turns the button off", async () => {
+  let left = 1
+  const send = vi.fn<EmailReport>(async () => ({ ok: true, to: "me@example.com", left: left-- }))
+  const { user } = await setupHistory(undefined, undefined, send)
+
+  await user.click(screen.getByRole("button", { name: "Email report" }))
+  await waitFor(() => expect(screen.getAllByText("1 more report this month.").length).toBeGreaterThan(0))
+  expect(screen.getByRole("button", { name: "Email report" }).getAttribute("aria-disabled")).toBeNull()
+
+  await user.click(screen.getByRole("button", { name: "Email report" }))
+  await waitFor(() => expect(screen.getAllByText("That was the last one this month.").length).toBeGreaterThan(0))
+  const button = screen.getByRole("button", { name: "Email report" })
+  expect(button.getAttribute("aria-disabled")).toBe("true")
+  expect(button.getAttribute("title")).toBe("No reports left this month")
+  await user.click(button)
+  expect(send).toHaveBeenCalledTimes(2)
+})
+
+test("over the month's limit, the report isn't sent, it says so, and the button turns off", async () => {
+  const send = vi.fn<EmailReport>(async () => ({
+    ok: false,
+    limitReached: true,
+    error: "You've emailed 5 reports this month, the most there can be. You can send more next month.",
+  }))
+  const { user } = await setupHistory(undefined, undefined, send)
+
+  await user.click(screen.getByRole("button", { name: "Email report" }))
+  await waitFor(() => expect(screen.getAllByText(/emailed 5 reports this month/).length).toBeGreaterThan(0))
+  expect(screen.getByRole("button", { name: "Email report" }).getAttribute("aria-disabled")).toBe("true")
+})
+
 test("a report that can't be sent says why", async () => {
   const send = vi.fn<EmailReport>(async () => ({ ok: false, error: "Emailing reports isn't set up yet." }))
   const { user } = await setupHistory(undefined, undefined, send)
@@ -1602,7 +1633,7 @@ test("a report that can't be sent says why", async () => {
 })
 
 test("there's no Email report without entries", async () => {
-  await setupHistory({ labels: [work], entries: [] }, undefined, async () => ({ ok: true, to: "x" }))
+  await setupHistory({ labels: [work], entries: [] }, undefined, async () => ({ ok: true, to: "x", left: 4 }))
   expect(screen.queryByRole("button", { name: "Email report" })).toBeNull()
 })
 

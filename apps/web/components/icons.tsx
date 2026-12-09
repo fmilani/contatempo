@@ -44,15 +44,21 @@ export const MailIcon = () => (
 // The page tabs. The current page's icon is filled, the way app tab bars show where you are.
 export const TrackIcon = ({ active = false }: { active?: boolean }) => (
   <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="13" r="8" fill={active ? "currentColor" : "none"} />
-    <path d="M12 9v4l2.5 2.5" stroke={active ? "var(--ui-background)" : "currentColor"} />
-    <path d="M10 2h4" />
+    <circle cx="12" cy="13.5" r="8" fill={active ? "currentColor" : "none"} />
+    <path d="M12 9.5v4l2.5 2" stroke={active ? "var(--ui-background)" : "currentColor"} />
+    <path d="M10 2.5h4M12 2.5v3" />
   </svg>
 )
+// History as how much time: bars of different heights. Filled, they sit in a rounded square.
 export const HistoryIcon = ({ active = false }: { active?: boolean }) => (
   <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" fill={active ? "currentColor" : "none"} />
-    <path d="M8 2.5v4M16 2.5v4" />
-    <path d="M7.5 12h3M13.5 12h3M7.5 16h3" stroke={active ? "var(--ui-background)" : "currentColor"} />
+    {active ? (
+      <>
+        <rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor" />
+        <path d="M8 16.5v-4M12 16.5v-9M16 16.5v-6" stroke="var(--ui-background)" strokeWidth="2.4" />
+      </>
+    ) : (
+      <path d="M5 20.5v-7M12 20.5v-15M19 20.5v-10" />
+    )}
   </svg>
 )

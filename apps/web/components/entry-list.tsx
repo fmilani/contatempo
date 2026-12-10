@@ -64,6 +64,8 @@ function toClock(iso: string, timeZone: string | undefined) {
 
 type Edge = "start" | "end"
 
+const nowMs = () => Date.now()
+
 // A new time on the same day as the old one, in the page's time zone. The seconds go, since the
 // editor shows minutes.
 function withClock(iso: string, clock: string, timeZone: string | undefined) {
@@ -98,7 +100,8 @@ type Editing = {
   width: number
 }
 
-// A finished entry's start and end: text that turns into a time input in place when pressed.
+// An entry's start and end: text that turns into a time input in place when pressed. A running
+// entry's end is "now", which can't be changed, but its start can, as when it was started late.
 // Enter, leaving or Tab out saves; Escape puts the times back. Tab from the start, or pressing
 // the other time while one is open (phones have no Tab), goes straight into editing it, and the
 // two save together once done, so an entry can move past its old end. An end before the start
@@ -114,8 +117,12 @@ function EditableTimes({
 }) {
   const formats = useTimeFormats()
   const { timeZone } = formats
-  const endedAt = entry.endedAt as string
-  const saved = { start: toClock(entry.startedAt, timeZone), end: toClock(endedAt, timeZone) }
+  const endedAt = entry.endedAt
+  const runningNow = endedAt === null
+  const saved = {
+    start: toClock(entry.startedAt, timeZone),
+    end: endedAt ? toClock(endedAt, timeZone) : null,
+  }
   const [editing, setEditing] = useState<Editing | null>(null)
   const [invalid, setInvalid] = useState(false)
   const [controller] = useState(createTimeInputController)
@@ -157,7 +164,7 @@ function EditableTimes({
           ? withClock(entry.startedAt, draft.start, timeZone)
           : entry.startedAt,
       endedAt:
-        draft.end && draft.end !== saved.end ? withClock(endedAt, draft.end, timeZone) : endedAt,
+        endedAt && draft.end && draft.end !== saved.end ? withClock(endedAt, draft.end, timeZone) : endedAt,
     }
   }
 
@@ -168,11 +175,13 @@ function EditableTimes({
     setInvalid(false)
   }
 
-  // Whether the draft can be saved: false, and marked, when the end is before the start.
+  // Whether the draft can be saved: false, and marked, when the end is before the start, or a
+  // running entry would start in the future. Only called from events, where reading the clock
+  // is fine.
   function valid(): boolean {
     if (!editing) return true
     const next = draftEntry(editing.draft)
-    const ok = Date.parse(next.endedAt as string) >= Date.parse(next.startedAt)
+    const ok = (next.endedAt ? Date.parse(next.endedAt) : nowMs()) >= Date.parse(next.startedAt)
     if (!ok) setInvalid(true)
     return ok
   }
@@ -205,7 +214,7 @@ function EditableTimes({
       const parts = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="spinbutton"]')]
       const first = event.target === parts[0]
       const last = event.target === parts[parts.length - 1]
-      if (!event.shiftKey && last && editing.edge === "start") {
+      if (!event.shiftKey && last && editing.edge === "start" && !runningNow) {
         event.preventDefault()
         moveTo("end", "first")
       } else if (event.shiftKey && first && editing.edge === "end" && editing.linked) {
@@ -237,7 +246,13 @@ function EditableTimes({
           aria-label={`${edge === "start" ? "Start" : "End"} time of ${entryName(entry, byId, formats)}`}
           aria-invalid={invalid || undefined}
           data-bad={invalid ? "" : undefined}
-          title={invalid ? "The end can't be before the start" : undefined}
+          title={
+            invalid
+              ? runningNow
+                ? "A running timer can't start in the future"
+                : "The end can't be before the start"
+              : undefined
+          }
           locale={formats.rowLocale}
           hourCycle={formats.rowHourCycle}
           value={edge in editing.draft ? (editing.draft[edge] ?? null) : saved[edge]}
@@ -248,6 +263,15 @@ function EditableTimes({
           onKeyDown={onKeyDown}
           onBlur={onBlur}
         />
+      )
+    }
+    // A running entry ends now: shown, not editable.
+    if (edge === "end" && runningNow) {
+      return (
+        <span className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className="live-dot" />
+          now
+        </span>
       )
     }
     // Pressing the other time while one is open: its input's blur, which comes first, mustn't
@@ -329,7 +353,7 @@ function RowTimes({
   onSave?: (entry: Entry) => void
 }) {
   const formats = useTimeFormats()
-  if (entry.endedAt && onSave) return <EditableTimes entry={entry} byId={byId} onSave={onSave} />
+  if (onSave) return <EditableTimes entry={entry} byId={byId} onSave={onSave} />
   return (
     <span className="entry-times tabular-nums text-sm text-(--ui-muted-foreground)">
       {formats.row.format(new Date(entry.startedAt))}
@@ -683,7 +707,9 @@ function EntryList({
                 <ul className="day-entries">
                   {dayEntries.map((entry) =>
                     entry.endedAt === null || !onSave || !onCreateLabel ? (
-                      // The running timer is edited on its card, so its row only shows it.
+                      // The running timer's description is edited in the header, and it can't be
+                      // deleted while it runs; only its start can change here, as when it was
+                      // started late.
                       <li key={entry.id} className="entry-item">
                         <div
                           className="entry-row"
@@ -691,7 +717,11 @@ function EntryList({
                           data-entry-id={entry.id}
                         >
                           <RowContent entry={entry} byId={byId} now={now} />
-                          <RowTimes entry={entry} byId={byId} />
+                          <RowTimes
+                            entry={entry}
+                            byId={byId}
+                            onSave={entry.endedAt === null ? onSave : undefined}
+                          />
                         </div>
                       </li>
                     ) : (

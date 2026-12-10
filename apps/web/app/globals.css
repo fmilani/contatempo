@@ -8,9 +8,6 @@
 }
 
 :root {
-  /* The timer's start/stop button. The card's idle width and the description's place on phones
-     are worked out from it. */
-  --timer-button: 2.75rem;
   --ui-radius: 0.5rem;
   --ui-font-size: 0.875rem;
   --ui-font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
@@ -79,192 +76,6 @@ body {
   & svg {
     width: 2rem;
     height: 2rem;
-  }
-}
-
-.timer-toggle {
-  position: relative;
-  width: var(--timer-button);
-  height: var(--timer-button);
-  padding: 0;
-  border-radius: 9999px;
-  flex-shrink: 0;
-}
-
-.timer-icon {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  transition:
-    opacity 200ms ease,
-    transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  & svg {
-    width: 1.125rem;
-    height: 1.125rem;
-  }
-}
-
-/* Idle, the card hugs the start button; running, it widens to the right as the clock fades in.
-   The button stays where it is. max-width animates where width can't, from a length to 100%. */
-.timer-card {
-  max-width: calc(var(--timer-button) + 2rem + 2px);
-  overflow: hidden;
-  transition: max-width 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  &[data-running] {
-    max-width: 100%;
-  }
-}
-
-.timer-head {
-  display: flex;
-  align-items: flex-start;
-}
-
-/* Running, the details sit on the button's row: description, labels button, then the clock.
-   The first row is the button's height, so they centre on it. What sits below it (the chosen
-   labels, and the clock on phones) grows open as the card widens, and the whole area fades. */
-.timer-details {
-  flex: 1 1 0;
-  min-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transition: opacity 200ms ease;
-
-  .timer-card[data-running] & {
-    opacity: 1;
-  }
-}
-
-.timer-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: minmax(var(--timer-button), auto);
-  grid-template-areas: "description clock";
-  align-items: center;
-  column-gap: 0.5rem;
-  /* Wide enough not to squash while the card narrows after Stop; the card clips it instead.
-     The padding keeps focus rings inside the clipped area. */
-  --timer-body-start: 0.75rem;
-  --timer-body-end: 0.25rem;
-  min-width: 11rem;
-  padding: 0 var(--timer-body-end) 0 var(--timer-body-start);
-
-  & > .timer-description {
-    grid-area: description;
-    min-width: 0;
-  }
-}
-
-/* Grows from no height to its content's. A collapsed track still holds its item's padding, so
-   spacing goes on the content inside the clipping box. */
-.timer-reveal {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  & > div {
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .timer-card[data-running] & {
-    grid-template-rows: 1fr;
-  }
-}
-
-.timer-clock {
-  grid-area: clock;
-  white-space: nowrap;
-
-  & > div > * {
-    display: block;
-    padding-inline-start: 0.25rem;
-  }
-}
-
-/* Phones: the clock doesn't fit beside the description, so it sits beside the button and the
-   description takes the line below, across the whole card. That line grows open as the card
-   widens, the way the clock does on wider screens. */
-@media (max-width: 30rem) {
-  .timer-details {
-    /* The description reaches back under the button; the card clips instead. */
-    overflow: visible;
-  }
-
-  .timer-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(var(--timer-button), auto) auto;
-    grid-template-areas:
-      "clock"
-      "description";
-
-    & > .timer-description {
-      display: grid;
-      grid-template-rows: 0fr;
-      transition: grid-template-rows 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
-      /* From the card's left edge, past the button and the body's padding, to its right edge.
-         The extra 4px each side, given back by the field's padding, keeps its focus ring from
-         being clipped. */
-      margin-inline: calc(-1 * (var(--timer-button) + var(--timer-body-start)) - 4px)
-        calc(-1 * var(--timer-body-end) - 4px);
-
-      & > div {
-        min-height: 0;
-        overflow: hidden;
-      }
-
-      .timer-card[data-running] & {
-        grid-template-rows: 1fr;
-      }
-    }
-  }
-
-  .timer-description-field {
-    padding: 0.5rem 4px 4px;
-  }
-
-  /* Beside the button from the start: only the description grows open. */
-  .timer-clock {
-    grid-template-rows: 1fr;
-
-    & > div > * {
-      padding: 0;
-    }
-  }
-}
-
-.timer-icon-stop {
-  opacity: 0;
-  transform: scale(0.4) rotate(-90deg);
-}
-
-.timer-card[data-running] {
-  & .timer-icon-start {
-    opacity: 0;
-    transform: scale(0.4) rotate(90deg);
-  }
-
-  & .timer-icon-stop {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.timer-card:not([data-animated]),
-.timer-card:not([data-animated]) :is(.timer-icon, .timer-details, .timer-reveal, .timer-description) {
-  transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .timer-card,
-  .timer-icon,
-  .timer-details,
-  .timer-reveal,
-  .timer-description {
-    transition: none;
   }
 }
 
@@ -704,7 +515,7 @@ a[data-slot="button"] {
   }
 }
 
-/* In the dialog and on the timer card the editor is a field with a box of its own. */
+/* In the dialog and the timer's sheet the editor is a field with a box of its own. */
 .description-editor-boxed[data-slot="token-input-editor"] {
   min-height: calc(var(--ui-spacing) * 8);
   padding: calc(var(--ui-spacing) * 1.25) calc(var(--ui-spacing) * 2.5);
@@ -1621,4 +1432,195 @@ a[data-slot="button"] {
   padding: 0.25rem 0.25rem 0;
   color: var(--ui-muted-foreground);
   font-size: 0.75rem;
+}
+
+/* The header, fixed at the top with a frosted background like the tab bar's, so the timer in it
+   is always at hand. The page starts below it. A line shows once the page scrolls under it. */
+.app-page {
+  --header-height: 3.75rem;
+  padding-top: calc(var(--header-height) + env(safe-area-inset-top) + 0.5rem);
+}
+
+.app-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 40;
+  padding-top: env(safe-area-inset-top);
+  border-bottom: 1px solid transparent;
+  background: color-mix(in oklab, var(--ui-background) 92%, transparent);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  transition: border-color 150ms ease;
+
+  @supports (animation-timeline: scroll()) {
+    animation: header-line linear both;
+    animation-timeline: scroll();
+    animation-range: 0 1rem;
+  }
+}
+
+@keyframes header-line {
+  to {
+    border-bottom-color: var(--ui-border);
+  }
+}
+
+.app-header-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 48rem;
+  height: var(--header-height);
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+/* Idle: the name, then Start, pushed to the account picture. Running: the timer fills it. */
+.header-timer-slot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.header-brand {
+  margin-inline-end: auto;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+}
+
+.header-start {
+  gap: 0.375rem;
+  height: 2.25rem;
+  padding-inline: 0.75rem 0.875rem;
+  border-radius: 9999px;
+
+  & svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}
+
+/* The running timer: a pill with the live dot, the time, the description and Stop. On a computer
+   the description is an editor right in it; on a phone the pill opens a sheet. */
+.header-timer {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.1875rem 0.1875rem 0.1875rem 0.875rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 1.25rem;
+  background: var(--ui-muted);
+
+  &:focus-within:not(:has(.header-timer-open:focus-visible)) {
+    border-color: var(--ui-ring-border);
+    background: var(--ui-background);
+  }
+}
+
+.header-clock {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.header-description-field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The description inline: no box of its own, the pill is its box. One line, scrolling sideways. */
+.header-description[data-slot="token-input-editor"] {
+  min-height: 1.75rem;
+  max-height: 1.75rem;
+  padding-block: 0.1875rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  scrollbar-width: none;
+  overflow-wrap: normal;
+
+  &:focus-visible {
+    box-shadow: none;
+  }
+}
+
+.header-timer-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:focus {
+    outline: none;
+  }
+}
+
+/* Keyboard focus on the pill's open button rings the whole pill. */
+.header-timer:has(.header-timer-open:focus-visible) {
+  outline: 2px solid var(--ui-ring-border);
+  outline-offset: 2px;
+}
+
+.header-timer-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.header-stop {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 9999px;
+
+  & svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}
+
+/* The timer's sheet on a phone: the time, big, the description, and Stop, the screen's width.
+   ui-sdk's popover caps its width, which a sheet doesn't want. */
+.timer-sheet {
+  gap: 1rem;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+
+  &[data-presentation="sheet"] {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+.timer-sheet-clock {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 2rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-sheet-stop {
+  gap: 0.5rem;
+  height: 2.75rem;
+  border-radius: 0.75rem;
 }

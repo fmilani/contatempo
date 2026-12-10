@@ -1,7 +1,7 @@
 "use client"
 
 import { Button } from "@ui-sdk/react/button"
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react"
 import { toast } from "@ui-sdk/react/toast"
 import type { ReportResult } from "@/app/report-action"
 import { inFilter, type Api, type Entry } from "@/lib/api"
@@ -20,7 +20,7 @@ import { CollapseAllToggle, EntryList, useDayCollapse } from "./entry-list"
 import { HistorySummary } from "./history-summary"
 import { MailIcon } from "./icons"
 import { PeriodPicker } from "./period-picker"
-import { TimerBar } from "./timer-bar"
+import { usePublishTimer, useTimerSlot } from "./timer-slot"
 import { useNow } from "./use-now"
 import { RECENT_DAYS } from "./recent-days"
 import { useTimeZone } from "./time-zone"
@@ -104,19 +104,34 @@ function TimerView({
       : tracker.entries
   const now = useNow(running !== null)
   const collapse = useDayCollapse(entries)
+  usePublishTimer({
+    ready: tracker.entries !== null,
+    running,
+    labels,
+    start: tracker.start,
+    stop: tracker.stop,
+    setDetails: tracker.setDetails,
+    createLabel: tracker.createLabel,
+  })
+
+  // Opened from the home page's play button: start, timed from the tap, through the header, so
+  // its description takes focus as a Start pressed there would. Asked once the page knows whether
+  // a timer already runs, which it keeps rather than replaces.
+  const slot = useTimerSlot()
+  const loaded = tracker.entries !== null
+  const asked = useRef(false)
+  const startIfAsked = useEffectEvent(() => {
+    const at = takeStartRequest?.()
+    if (at && !running) slot?.requestStart(at)
+  })
+  useEffect(() => {
+    if (!loaded || asked.current) return
+    asked.current = true
+    startIfAsked()
+  }, [loaded])
 
   return (
     <>
-      <TimerBar
-        loaded={tracker.entries !== null}
-        takeStartRequest={takeStartRequest}
-        running={running}
-        labels={labels}
-        onStart={tracker.start}
-        onStop={tracker.stop}
-        onUpdate={tracker.setDetails}
-        onCreateLabel={tracker.createLabel}
-      />
       <section aria-labelledby="recent-heading" className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
           <h1 id="recent-heading" className="text-lg font-semibold">
@@ -135,7 +150,7 @@ function TimerView({
             collapse={collapse}
           />
         ) : (
-          <p className="text-(--ui-muted-foreground)">Nothing tracked yet. Press start to begin.</p>
+          <p className="text-(--ui-muted-foreground)">Nothing tracked yet. Press Start to begin.</p>
         )}
       </section>
       {editing.dialogs}
@@ -201,6 +216,15 @@ function HistoryPeriod({
   const editing = useEntryEditing(tracker)
   const { labels, running, filter } = tracker
   const timeZone = useTimeZone()
+  usePublishTimer({
+    ready: tracker.entries !== null,
+    running,
+    labels,
+    start: tracker.start,
+    stop: tracker.stop,
+    setDetails: tracker.setDetails,
+    createLabel: tracker.createLabel,
+  })
   const { from, to } = timeZone ? rangeToInstantsIn(range, timeZone) : rangeToInstants(range)
   // The server read the previous period along with this one, so its entries fit when this did.
   const seededPrevious =

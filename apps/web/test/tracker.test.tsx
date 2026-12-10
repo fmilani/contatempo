@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { OverlayHost } from "@ui-sdk/react/overlays"
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
+import { HeaderTimer } from "@/components/header-timer"
+import { TimerSlotProvider } from "@/components/timer-slot"
 import { expect, setSystemTime, test, vi } from "bun:test"
 import { HistoryView, RECENT_DAYS, TimerView, type EmailReport } from "@/components/tracker"
 import { RECENT_PAGE } from "@/lib/recent"
@@ -26,6 +28,18 @@ const entries: Entry[] = [
   { id: "e4", description: "", labelIds: [], startedAt: at(12, 11), endedAt: at(12, 11, 15) },
 ]
 
+// The page with the app's header, which holds the timer, as the shell lays them out.
+function WithHeader({ children }: { children: ReactNode }) {
+  return (
+    <TimerSlotProvider>
+      <header>
+        <HeaderTimer />
+      </header>
+      {children}
+    </TimerSlotProvider>
+  )
+}
+
 // Bun's fake timers take Vitest's options, shouldAdvanceTime and toFake, which its types leave out.
 const useFakeTimers = (options: { shouldAdvanceTime?: boolean; toFake?: string[] }) =>
   (vi.useFakeTimers as (options: object) => void)(options)
@@ -39,7 +53,9 @@ async function setup(
   const user = userEvent.setup()
   render(
     <>
-      <TimerView api={fake.api} takeStartRequest={takeStartRequest} />
+      <WithHeader>
+        <TimerView api={fake.api} takeStartRequest={takeStartRequest} />
+      </WithHeader>
       <OverlayHost />
     </>
   )
@@ -77,7 +93,9 @@ async function setupHistory(
   }
   render(
     <>
-      <Page />
+      <WithHeader>
+        <Page />
+      </WithHeader>
       <OverlayHost />
     </>
   )
@@ -86,6 +104,8 @@ async function setupHistory(
 }
 
 const recent = () => within(screen.getByRole("region", { name: "Recent" }))
+// The list of days, where the entries are; the running one is also in the header.
+const dayList = () => within(screen.getByRole("list", { name: "Entries by day" }))
 
 // Deletes an entry from the trash button at the end of its row.
 async function deleteRow(user: ReturnType<typeof userEvent.setup>, name: string) {
@@ -133,29 +153,28 @@ test("shows the total, the time by label and daily subtotals", async () => {
   expect(within(days[0]).getByText("No description")).toBeTruthy()
 })
 
-test("the idle card shows only the start button; the details appear once it runs", async () => {
+test("idle, the header has the name and Start; running, the timer takes its place", async () => {
   const { user, entries } = await setup({ labels: [work], entries: [] })
 
-  const card = screen.getByRole("region", { name: "Timer" })
-  expect(within(card).getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
-    "Start timer",
-  ])
-  expect(card.querySelector("[inert]")).not.toBeNull()
-  expect(card.textContent).not.toMatch(/\d:\d\d:\d\d/)
+  const header = within(screen.getByRole("banner"))
+  expect(header.getByRole("link", { name: "contatempo" })).toBeTruthy()
+  expect(header.getByRole("button", { name: "Start timer" })).toBeTruthy()
+  expect(screen.queryByRole("region", { name: "Timer" })).toBeNull()
   expect(screen.queryByRole("timer")).toBeNull()
 
   await user.click(screen.getByRole("button", { name: "Start timer" }))
 
-  expect(await screen.findByRole("timer", { name: "Elapsed time" })).toBeTruthy()
-  expect(screen.getByRole("timer").closest("[inert]")).toBeNull()
+  const timer = within(await header.findByRole("region", { name: "Timer" }))
+  expect(timer.getByRole("timer", { name: "Elapsed time" })).toBeTruthy()
+  expect(timer.getByRole("button", { name: "Stop timer" })).toBeTruthy()
+  expect(header.queryByRole("link", { name: "contatempo" })).toBeNull()
   expect(entries()).toMatchObject([{ description: "", labelIds: [], endedAt: null }])
-  expect(card.querySelector("[inert]")).toBeNull()
-  expect(card.hasAttribute("data-running")).toBe(true)
-  expect(screen.getByRole("textbox", { name: "What are you working on?" })).toBeTruthy()
+  // On a computer the description is typed right in the header.
+  expect(timer.getByRole("textbox", { name: "What are you working on?" })).toBeTruthy()
   // Labels are typed into the description: there's no labels button.
   expect(screen.queryByRole("button", { name: /labels/i })).toBeNull()
   // The new timer is the first entry in Recent.
-  expect(recent().queryByText("Nothing tracked yet. Press start to begin.")).toBeNull()
+  expect(recent().queryByText("Nothing tracked yet. Press Start to begin.")).toBeNull()
   expect(recent().getByText("No description").closest("[data-running]")).not.toBeNull()
 })
 
@@ -177,17 +196,16 @@ test("the description saves while the timer runs, and Stop saves what was just t
   expect(entries()[0]).toMatchObject({ description: "Deep work and review" })
   expect(entries()[0].endedAt).not.toBeNull()
   expect(recent().getByText("Deep work and review")).toBeTruthy()
-  expect(screen.getByRole("region", { name: "Timer" }).querySelector("[inert]")).not.toBeNull()
-  // The clock fades out with its last value, out of reach while it does.
-  expect(screen.getByRole("timer").closest("[inert]")).not.toBeNull()
+  // The header is back to the name and Start.
+  expect(screen.queryByRole("timer")).toBeNull()
 })
 
-test("the running card has no edit button, and its description takes focus on start", async () => {
+test("the running timer has no edit button on a computer, and its description takes focus on start", async () => {
   const { user } = await setup({ labels: [], entries: [] })
 
   await user.click(screen.getByRole("button", { name: "Start timer" }))
 
-  const card = within(screen.getByRole("region", { name: "Timer" }))
+  const card = within(await screen.findByRole("region", { name: "Timer" }))
   expect(card.queryByRole("button", { name: /edit/i })).toBeNull()
   const description = card.getByRole("textbox", { name: "What are you working on?" })
   await waitFor(() => expect(document.activeElement).toBe(description))
@@ -631,7 +649,11 @@ test("a timer started today makes today a recent day, and Stop doesn't change th
 test("Recent loads its days with one request when the newest entries cover them", async () => {
   const fake = createFakeApi({ labels: [], entries: spread })
   const listEntries = vi.spyOn(fake.api, "listEntries")
-  render(<TimerView api={fake.api} />)
+  render(
+    <WithHeader>
+      <TimerView api={fake.api} />
+    </WithHeader>
+  )
   await screen.findByRole("heading", { name: "Recent" })
   await waitFor(() => expect(shownTasks()).toEqual(["Task 4", "Task 3", "Task 2", "Task 1"]))
 
@@ -766,7 +788,7 @@ test("history lists the running timer, and its time keeps counting in the row an
     }
     await setupHistory({ labels: [work], entries: [finished, runningSince(10)] }, emptyHistoryQuery)
 
-    const row = screen.getByText("Live work").closest("[data-entry-id]") as HTMLElement
+    const row = dayList().getByText("Live work").closest("[data-entry-id]") as HTMLElement
     expect(row.getAttribute("data-running")).toBe("")
     expect(row.textContent).toContain("now")
     expect(listed()).toBe(2)
@@ -790,7 +812,7 @@ test("history lists the running timer, and its time keeps counting in the row an
 test("the running row can't be opened: there is no button to edit or delete it", async () => {
   await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
 
-  expect(screen.getByText("Live work")).toBeTruthy()
+  expect(dayList().getByText("Live work")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /^Edit Live work/ })).toBeNull()
 })
 
@@ -798,7 +820,7 @@ test("the running timer is left out when it doesn't match the filters", async ()
   await setupHistory({ labels: [work, admin], entries: [entries[1], runningSince(10)] }, { range: null, labelIds: ["admin"] })
 
   await waitFor(() => expect(listed()).toBe(0))
-  expect(screen.queryByText("Live work")).toBeNull()
+  expect(screen.queryByRole("list", { name: "Entries by day" })).toBeNull()
 })
 
 test("the timer page lists the running timer first in Recent, and it keeps counting", async () => {
@@ -1090,11 +1112,39 @@ test("an end before the start isn't saved: the input stays open, marked invalid"
   expect(stored()).toEqual(before)
 })
 
-test("the running row's times aren't editable", async () => {
-  await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
+test("the running row's start can be changed, as when it was started late; its end is now", async () => {
+  const { user, entries: stored } = await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
 
-  expect(screen.getByText("Live work")).toBeTruthy()
-  expect(screen.queryByRole("button", { name: /^Change (start|end) time of Live work/ })).toBeNull()
+  expect(screen.queryByRole("button", { name: /^Change end time of Live work/ })).toBeNull()
+  const before = Date.parse(stored()[0].startedAt)
+  await user.click(screen.getByRole("button", { name: /^Change start time of Live work/ }))
+  // Ten minutes earlier.
+  const earlier = new Date(before - 10 * 60_000)
+  const pad = (n: number) => String(n).padStart(2, "0")
+  const hours = earlier.getHours()
+  await user.keyboard(`${pad(hours % 12 || 12)}${pad(earlier.getMinutes())}${hours < 12 ? "A" : "P"}{Enter}`)
+
+  await waitFor(() => expect(Date.parse(stored()[0].startedAt)).toBeLessThan(before - 9 * 60_000))
+  expect(stored()[0].endedAt).toBeNull()
+  // The header's clock follows.
+  await waitFor(() => expect(screen.getByRole("timer", { name: "Elapsed time" }).textContent).toMatch(/^0:(19|20):/))
+})
+
+test("a running timer can't be moved to start in the future", async () => {
+  const { user, entries: stored } = await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
+  const started = stored()[0].startedAt
+
+  await user.click(screen.getByRole("button", { name: /^Change start time of Live work/ }))
+  const later = new Date(Date.now() + 30 * 60_000)
+  const pad = (n: number) => String(n).padStart(2, "0")
+  const hours = later.getHours()
+  await user.keyboard(`${pad(hours % 12 || 12)}${pad(later.getMinutes())}${hours < 12 ? "A" : "P"}{Enter}`)
+
+  // A future time later today stays open and marked; past midnight it's earlier today, and saves.
+  if (later.getDate() === new Date().getDate()) {
+    expect(timeEditor().getAttribute("aria-invalid")).toBe("true")
+    expect(stored()[0].startedAt).toBe(started)
+  }
 })
 
 // Tab from the start time's last part goes straight into editing the end.
@@ -1369,7 +1419,7 @@ test("an unchanged description isn't saved again", async () => {
 test("the running row's description isn't editable in the list", async () => {
   await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
 
-  expect(screen.getByText("Live work")).toBeTruthy()
+  expect(dayList().getByText("Live work")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /^Change description of Live work/ })).toBeNull()
 })
 
@@ -1671,7 +1721,7 @@ test("there's no Email report without entries", async () => {
 
 test("the running row has no trash", async () => {
   await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
-  expect(screen.getByText("Live work")).toBeTruthy()
+  expect(dayList().getByText("Live work")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull()
 })
 
@@ -1900,11 +1950,13 @@ test("the Timer page starts with the server's data, running timer and all, then 
 
   render(
     <ApiProvider api={fake.api}>
-      <TimerRoute initial={initial} />
+      <WithHeader>
+        <TimerRoute initial={initial} />
+      </WithHeader>
     </ApiProvider>
   )
 
-  // On the first render, before any request answers: the card already shows Stop, and Recent its days.
+  // On the first render, before any request answers: the header already shows Stop, and Recent its days.
   expect(screen.getByRole("button", { name: "Stop timer" })).toBeTruthy()
   expect(screen.queryByText("Loading entries…")).toBeNull()
   expect(recent().getByText("Invoices")).toBeTruthy()
@@ -1927,7 +1979,9 @@ test("a timer stopped elsewhere shows as stopped once the page checks it", async
 
   render(
     <ApiProvider api={fake.api}>
-      <TimerRoute initial={initial} />
+      <WithHeader>
+        <TimerRoute initial={initial} />
+      </WithHeader>
     </ApiProvider>
   )
 
@@ -1942,8 +1996,55 @@ test("Recent's server data read in another time zone isn't used", async () => {
   // The page shows the browser's own zone (no provider); the data was read for another.
   const initialRecent = { timeZone: "Pacific/Kiritimati", labels: [], running: null, entries: [] }
 
-  render(<TimerView api={fake.api} initialRecent={initialRecent} />)
+  render(
+    <WithHeader>
+      <TimerView api={fake.api} initialRecent={initialRecent} />
+    </WithHeader>
+  )
 
   await waitFor(() => expect(listEntries).toHaveBeenCalled())
   expect(await recent().findByText("Invoices")).toBeTruthy()
+})
+
+test("Stop in the header ends the timer on any page, and the page's list follows at once", async () => {
+  const { user, entries: stored } = await setupHistory(
+    { labels: [work], entries: [runningSince(10)] },
+    emptyHistoryQuery
+  )
+
+  expect(dayList().getByText("Live work").closest("[data-running]")).not.toBeNull()
+  await user.click(within(screen.getByRole("banner")).getByRole("button", { name: "Stop timer" }))
+
+  // The row is a finished entry now, before the write lands.
+  expect(dayList().getByText("Live work").closest("[data-running]")).toBeNull()
+  expect(within(screen.getByRole("banner")).getByRole("button", { name: "Start timer" })).toBeTruthy()
+  await waitFor(() => expect(stored()[0].endedAt).not.toBeNull())
+})
+
+test("on a phone, the running timer opens a sheet to edit; Start opens it with the description focused", async () => {
+  const restore = pretendScreen(true)
+  try {
+    const { user, entries: stored } = await setup({ labels: [work], entries: [] })
+
+    await user.click(screen.getByRole("button", { name: "Start timer" }))
+    // Start opens the sheet, with the caret in the description.
+    const sheet = await screen.findByRole("dialog")
+    const description = within(sheet).getByRole("textbox", { name: "What are you working on?" })
+    await waitFor(() => expect(document.activeElement).toBe(description))
+    await user.keyboard("Phone task{Enter}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(stored()[0].description).toBe("Phone task"))
+
+    // The header shows it, and tapping it opens the sheet again, this time without a keyboard.
+    const open = within(screen.getByRole("banner")).getByRole("button", { name: "Edit timer: Phone task" })
+    await user.click(open)
+    const again = await screen.findByRole("dialog")
+    expect(document.activeElement).not.toBe(within(again).getByRole("textbox", { name: "What are you working on?" }))
+
+    await user.click(within(again).getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(stored()[0].endedAt).not.toBeNull())
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  } finally {
+    restore()
+  }
 })

@@ -1,0 +1,327 @@
+"use client"
+
+import { Button } from "@ui-sdk/react/button"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@ui-sdk/react/popover"
+import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts"
+import Link from "next/link"
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react"
+import type { Entry, Label } from "@/lib/api"
+import { labelIdsIn, normalizeDescription, readableDescription } from "@/lib/description"
+import { durationOf, formatClock } from "@/lib/time"
+import { DescriptionInput, DescriptionText } from "./description-input"
+import { PlayIcon, StopIcon } from "./icons"
+import { useTimerSlot, useTimerSource, type TimerSource } from "./timer-slot"
+
+const SAVE_DELAY = 400
+
+// The same screens ui-sdk shows a sheet on: a small touch screen. There the header's pill is too
+// narrow to type in, so it opens a sheet; anywhere else the description is edited in the header.
+const PHONE = "(max-width: 640px) and (pointer: coarse)"
+
+function usePhone() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(PHONE)
+      query.addEventListener?.("change", onChange)
+      return () => query.removeEventListener?.("change", onChange)
+    },
+    () => window.matchMedia(PHONE).matches,
+    () => false
+  )
+}
+
+// useShortcutHint wraps the keys in invisible direction marks, which show as boxes in a title.
+const plain = (text: string) => text.replace(/[\u2066-\u2069]/g, "")
+
+function Elapsed({ entry, className }: { entry: Entry; className?: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const tick = () => setNow(Date.now())
+    tick()
+    const interval = setInterval(tick, 1000)
+    return () => clearInterval(interval)
+  }, [])
+  return (
+    <span role="timer" aria-label="Elapsed time" className={className}>
+      {formatClock(durationOf(entry, now))}
+    </span>
+  )
+}
+
+// The running timer's description. It saves on its own once typing pauses or the field loses
+// focus, with the labels typed into it with #. Stop sends what was just typed first, through
+// `flushRef`, and so does the field going away, like the sheet closing.
+function RunningDescription({
+  entry,
+  labels,
+  setDetails,
+  createLabel,
+  flushRef,
+  autoFocus,
+  boxed,
+  onDone,
+}: {
+  entry: Entry
+  labels: Label[]
+  setDetails: TimerSource["setDetails"]
+  createLabel: TimerSource["createLabel"]
+  flushRef: RefObject<(() => void) | null>
+  autoFocus: boolean
+  boxed?: boolean
+  // Enter or Escape: done typing.
+  onDone?: () => void
+}) {
+  const latest = useRef(entry.description)
+  const saved = useRef(entry.description)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const editorRef = useRef<HTMLDivElement>(null)
+  // The labels as of the latest render, including one just created from the menu.
+  const latestLabels = useRef(labels)
+  useEffect(() => {
+    latestLabels.current = labels
+  })
+
+  useEffect(() => {
+    if (autoFocus) editorRef.current?.focus({ preventScroll: true })
+  }, [autoFocus])
+
+  function save() {
+    clearTimeout(timer.current)
+    const next = normalizeDescription(latest.current)
+    if (next === saved.current) return
+    saved.current = next
+    setDetails(entry.id, next, labelIdsIn(next, latestLabels.current))
+  }
+
+  const saveRef = useRef(save)
+  useEffect(() => {
+    saveRef.current = save
+  })
+  useEffect(() => {
+    flushRef.current = () => saveRef.current()
+    return () => {
+      saveRef.current()
+      flushRef.current = null
+    }
+  }, [flushRef])
+
+  return (
+    <DescriptionInput
+      editorRef={editorRef}
+      className={`description-editor ${boxed ? "description-editor-boxed" : "header-description"}`}
+      aria-label="What are you working on?"
+      placeholder="What are you working on? Type # for labels"
+      defaultValue={entry.description}
+      labels={labels}
+      onCreateLabel={createLabel}
+      onValueChange={(value) => {
+        latest.current = value
+        clearTimeout(timer.current)
+        timer.current = setTimeout(save, SAVE_DELAY)
+      }}
+      // Done typing: leave the field, which saves it, so S stops the timer.
+      onSubmit={() => (onDone ? onDone() : editorRef.current?.blur())}
+      onEscape={() => (onDone ? onDone() : editorRef.current?.blur())}
+      onBlur={save}
+    />
+  )
+}
+
+// The timer, in the header of every page. Idle, the app's name and Start. Running, the name gives
+// way to the timer: a live dot, the time, the description and Stop. On a computer the description
+// is typed in the header itself; on a phone the timer opens a sheet to edit it. S starts and stops
+// it from anywhere. It acts on the page's own data, so the page's list follows at once.
+function HeaderTimer() {
+  const source = useTimerSource()
+  const slot = useTimerSlot()
+  const phone = usePhone()
+  const flushRef = useRef<(() => void) | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  // A timer started here takes focus, in the header or the sheet; one that was already running
+  // when the page loaded doesn't.
+  const [startedHere, setStartedHere] = useState<string | null>(null)
+  const [pendingStart, setPendingStart] = useState(false)
+  const running = source?.ready ? source.running : null
+  // On a phone, Start opens the sheet once the timer's pill is on the page: a popover that mounts
+  // already open counts as rendered open, which moves no focus, and the description should take it.
+  const [openSheetFor, setOpenSheetFor] = useState<string | null>(null)
+  // Whether the sheet opening now is the one Start opened, which focuses the description.
+  const [sheetFromStart, setSheetFromStart] = useState(false)
+  if (pendingStart && running) {
+    setPendingStart(false)
+    setStartedHere(running.id)
+    if (phone) setOpenSheetFor(running.id)
+  }
+  useEffect(() => {
+    if (!openSheetFor) return
+    const frame = requestAnimationFrame(() => {
+      setSheetFromStart(true)
+      setSheetOpen(true)
+      setOpenSheetFor(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [openSheetFor])
+  if (sheetOpen && !running) {
+    setSheetOpen(false)
+    setSheetFromStart(false)
+  }
+
+  // However it closes, the next open is a tap on the timer, not Start.
+  function closeSheet() {
+    setSheetOpen(false)
+    setSheetFromStart(false)
+  }
+
+  // Read from the slot rather than this render: a page asking to start, like Track opened from
+  // the play button, asks in the same moment it hands over its timer, before this re-renders.
+  function start(at?: string) {
+    const current = slot?.get() ?? source
+    if (!current?.ready || current.running) return
+    setPendingStart(true)
+    current.start(at)
+  }
+
+  function stop() {
+    const current = slot?.get() ?? source
+    if (!current?.running) return
+    flushRef.current?.()
+    current.stop()
+  }
+
+  // A page asking for a timer, like Track when the home page's play button opened it, starts it
+  // here, so it takes focus the same way.
+  const startRef = useRef(start)
+  useEffect(() => {
+    startRef.current = start
+  })
+  useEffect(() => slot?.listenStart((at) => startRef.current(at)), [slot])
+
+  useShortcut("s", () => (running ? stop() : start()), {
+    description: "Start or stop the timer",
+    when: () => source?.ready === true,
+  })
+  const hint = useShortcutHint("s")
+  const keys = plain(hint.text)
+
+  const brand = (
+    <Link href="/" className="header-brand">
+      contatempo
+    </Link>
+  )
+
+  if (!source?.ready) return <div className="header-timer-slot">{brand}</div>
+
+  if (!running) {
+    return (
+      <div className="header-timer-slot">
+        {brand}
+        <Button
+          data-variant="solid"
+          className="header-start"
+          aria-label="Start timer"
+          aria-keyshortcuts={hint.ariaKeyshortcuts}
+          title={`Start (${keys})`}
+          onClick={() => start()}
+        >
+          <PlayIcon />
+          <span aria-hidden="true">Start</span>
+        </Button>
+      </div>
+    )
+  }
+
+  const stopButton = (
+    <Button
+      data-variant="solid"
+      className="header-stop"
+      aria-label="Stop timer"
+      aria-keyshortcuts={hint.ariaKeyshortcuts}
+      title={`Stop (${keys})`}
+      onClick={stop}
+    >
+      <StopIcon />
+    </Button>
+  )
+  const byId = new Map(source.labels.map((label) => [label.id, label]))
+
+  if (!phone) {
+    return (
+      <div className="header-timer-slot">
+        <section aria-label="Timer" className="header-timer">
+          <span aria-hidden="true" className="live-dot" />
+          <Elapsed entry={running} className="header-clock" />
+          <div className="header-description-field">
+            <RunningDescription
+              key={running.id}
+              entry={running}
+              labels={source.labels}
+              setDetails={source.setDetails}
+              createLabel={source.createLabel}
+              flushRef={flushRef}
+              autoFocus={running.id === startedHere}
+            />
+          </div>
+          {stopButton}
+        </section>
+      </div>
+    )
+  }
+
+  const description = readableDescription(running.description, byId).trim()
+  return (
+    <div className="header-timer-slot">
+      <Popover open={sheetOpen} onOpenChange={(open) => (open ? setSheetOpen(true) : closeSheet())} presentation="auto">
+        <section aria-label="Timer" className="header-timer">
+          <PopoverTrigger
+            className="header-timer-open"
+            aria-label={`Edit timer${description ? `: ${description}` : ""}`}
+          >
+            <span aria-hidden="true" className="live-dot" />
+            <Elapsed entry={running} className="header-clock" />
+            <span className="header-timer-text" aria-hidden="true">
+              {running.description.trim() ? (
+                <DescriptionText description={running.description} labels={byId} />
+              ) : (
+                <span className="text-(--ui-muted-foreground)">No description</span>
+              )}
+            </span>
+          </PopoverTrigger>
+          {stopButton}
+        </section>
+        {/* Opened by Start, the description takes focus, so typing goes in at once; opened by a
+            tap on the timer, the sheet itself does, so no keyboard covers it until asked. */}
+        <PopoverContent
+          className="timer-sheet"
+          initialFocus={sheetFromStart ? '[data-slot="token-input-editor"]' : "content"}
+        >
+          <PopoverTitle className="timer-sheet-clock">
+            <span aria-hidden="true" className="live-dot" />
+            <Elapsed entry={running} />
+          </PopoverTitle>
+          <RunningDescription
+            key={running.id}
+            entry={running}
+            labels={source.labels}
+            setDetails={source.setDetails}
+            createLabel={source.createLabel}
+            flushRef={flushRef}
+            autoFocus={false}
+            boxed
+            onDone={closeSheet}
+          />
+          <Button data-variant="destructive" className="timer-sheet-stop" onClick={stop}>
+            <StopIcon />
+            Stop
+          </Button>
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
+}
+
+export { HeaderTimer }

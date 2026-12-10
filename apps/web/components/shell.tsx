@@ -16,6 +16,8 @@ import { writesSettled } from "@/app/actions"
 import { ApiProvider } from "./api-context"
 import { HistoryIcon, TrackIcon } from "./icons"
 import { AccountMenu } from "./account-menu"
+import { HeaderTimer } from "./header-timer"
+import { TimerSlotProvider } from "./timer-slot"
 import { UpdateNotice } from "./update-notice"
 import { useSignedIn } from "./use-signed-in"
 
@@ -80,12 +82,13 @@ function Shell({ children }: { children: ReactNode }) {
 
   return (
     <ApiProvider api={api} serverData={generation === 0}>
-      <div className="app-page mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pt-6">
-        <header className="flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <Link href="/" className="text-xl font-semibold tracking-tight no-underline">
-              contatempo
-            </Link>
+      <TimerSlotProvider>
+      <div className="app-page mx-auto flex w-full max-w-3xl flex-col gap-6 px-4">
+        {/* Fixed at the top, so the timer in it is always at hand, with the page scrolling
+            under its frosted background. */}
+        <header className="app-header">
+          <div className="app-header-inner">
+            <HeaderTimer />
             <AccountMenu
               supabase={supabase}
               signedIn={signedIn}
@@ -122,6 +125,7 @@ function Shell({ children }: { children: ReactNode }) {
           {children}
         </div>
       </div>
+      </TimerSlotProvider>
       <OverlayHost toast={{ "data-agent-hidden": "" } as object} />
       <UpdateNotice />
     </ApiProvider>

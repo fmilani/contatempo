@@ -44,6 +44,10 @@ export type TrackerOptions = {
   initialRecent?: RecentData
   // Called once a run of writes reaches the server, so cached pages can be cleared.
   onWritesSettled?: () => void
+  // The running timer as the page shown before this one had it, when there was one: fresher than
+  // the server's copy, which a prefetch may have read before a timer was started or stopped here.
+  // The page starts with it, so the header shows the timer at once, and still reads it again.
+  knownRunning?: { running: Entry | null }
 }
 
 const noLabels: string[] = []
@@ -51,7 +55,7 @@ const noLabels: string[] = []
 function useTracker(
   api: Api,
   query: TrackerQuery,
-  { initial, initialRecent, onWritesSettled }: TrackerOptions = {}
+  { initial, initialRecent, onWritesSettled, knownRunning }: TrackerOptions = {}
 ) {
   const { range, days } = query
   const labelIds = query.labelIds ?? noLabels
@@ -68,12 +72,18 @@ function useTracker(
   // Recent's days fit only when the server read them in the same zone the page shows.
   const seededRecent =
     days !== undefined && initialRecent?.timeZone === timeZone ? initialRecent : undefined
-  const [data, setData] = useState<Data>(() =>
-    seededRecent
+  const [data, setData] = useState<Data>(() => {
+    const base: Data = seededRecent
       ? { labels: seededRecent.labels, running: seededRecent.running, entries: seededRecent.entries }
       : seeded
         ? { labels: seeded.labels, running: null, entries: seeded.entries }
         : { labels: [], running: null, entries: null }
+    return knownRunning ? { ...base, running: knownRunning.running } : base
+  })
+  // Whether the running timer is known yet: the header offers Start or Stop only once it is, so
+  // it never shows Start over a timer that's running.
+  const [runningKnown, setRunningKnown] = useState(
+    knownRunning !== undefined || seededRecent !== undefined
   )
   const startsSeeded = useRef(seeded !== undefined || seededRecent !== undefined)
   const dataRef = useRef(data)
@@ -115,6 +125,7 @@ function useTracker(
         }
         if (generation !== writes.current) continue
         commit({ labels, running, entries })
+        setRunningKnown(true)
       } catch (cause) {
         if (read === reads.current) toast.error(messageOf(cause))
       }
@@ -140,6 +151,7 @@ function useTracker(
       }
       if (generation !== writes.current) return void loadRef.current()
       commit({ ...dataRef.current, running })
+      setRunningKnown(true)
     } catch (cause) {
       if (read === reads.current) toast.error(messageOf(cause))
     }
@@ -207,6 +219,17 @@ function useTracker(
   return {
     ...data,
     filter,
+    runningKnown,
+
+    // The running timer changed on another page while this one was hidden, as Next keeps the tab
+    // you left: take it, and read again, since the list changed with it.
+    adoptRunning(running: Entry | null) {
+      const current = dataRef.current.running
+      if (current?.id === running?.id && current?.startedAt === running?.startedAt) return
+      commit({ ...dataRef.current, running })
+      setRunningKnown(true)
+      void loadRef.current()
+    },
 
     // `at` is when to start from, now unless given, like the moment the home page's play button
     // was pressed.

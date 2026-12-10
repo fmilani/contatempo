@@ -2048,3 +2048,34 @@ test("on a phone, the running timer opens a sheet to edit; Start opens it with t
     restore()
   }
 })
+
+test("a timer started on one page shows on the next at once, before that page reads it", async () => {
+  const fake = createFakeApi({ labels: [work], entries: [] })
+  const user = userEvent.setup()
+  function App() {
+    const [page, setPage] = useState<"track" | "history">("track")
+    return (
+      <WithHeader>
+        <button type="button" onClick={() => setPage("history")}>
+          Go to History
+        </button>
+        {page === "track" ? (
+          <TimerView api={fake.api} />
+        ) : (
+          <HistoryView api={fake.api} query={emptyHistoryQuery} onQueryChange={() => {}} />
+        )}
+      </WithHeader>
+    )
+  }
+  render(<App />)
+  await user.click(await screen.findByRole("button", { name: "Start timer" }))
+  await screen.findByRole("button", { name: "Stop timer" })
+  await waitFor(() => expect(fake.entries()).toHaveLength(1))
+
+  // History's reads are held: what the header shows comes from the page before.
+  const release = fake.holdReads()
+  await user.click(screen.getByRole("button", { name: "Go to History" }))
+  expect(screen.getByRole("button", { name: "Stop timer" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Start timer" })).toBeNull()
+  release()
+})

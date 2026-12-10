@@ -20,7 +20,7 @@ import { CollapseAllToggle, EntryList, useDayCollapse } from "./entry-list"
 import { HistorySummary } from "./history-summary"
 import { MailIcon } from "./icons"
 import { PeriodPicker } from "./period-picker"
-import { usePublishTimer, useTimerSlot } from "./timer-slot"
+import { useKnownRunning, usePublishTimer, useTimerSlot } from "./timer-slot"
 import { useNow } from "./use-now"
 import { RECENT_DAYS } from "./recent-days"
 import { useTimeZone } from "./time-zone"
@@ -92,7 +92,8 @@ function TimerView({
   TrackerOptions,
   "initialRecent" | "onWritesSettled"
 >) {
-  const tracker = useTracker(api, recentQuery, { initialRecent, onWritesSettled })
+  const knownRunning = useKnownRunning()
+  const tracker = useTracker(api, recentQuery, { initialRecent, onWritesSettled, knownRunning })
   const timeZone = useTimeZone()
   const editing = useEntryEditing(tracker)
   const { labels, running } = tracker
@@ -105,7 +106,8 @@ function TimerView({
   const now = useNow(running !== null)
   const collapse = useDayCollapse(entries)
   usePublishTimer({
-    ready: tracker.entries !== null,
+    ready: tracker.runningKnown,
+    adopt: tracker.adoptRunning,
     running,
     labels,
     start: tracker.start,
@@ -212,12 +214,18 @@ function HistoryPeriod({
 }: HistoryViewProps & { today: string }) {
   const range = query.range ?? defaultRange(today)
   const { labelIds } = query
-  const tracker = useTracker(api, { range, labelIds: noLabels }, { initial, onWritesSettled })
+  const knownRunning = useKnownRunning()
+  const tracker = useTracker(
+    api,
+    { range, labelIds: noLabels },
+    { initial, onWritesSettled, knownRunning }
+  )
   const editing = useEntryEditing(tracker)
   const { labels, running, filter } = tracker
   const timeZone = useTimeZone()
   usePublishTimer({
-    ready: tracker.entries !== null,
+    ready: tracker.runningKnown,
+    adopt: tracker.adoptRunning,
     running,
     labels,
     start: tracker.start,

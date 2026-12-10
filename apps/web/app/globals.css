@@ -1018,6 +1018,8 @@ a[data-slot="button"] {
 .day-timeline {
   display: flex;
   flex-direction: column;
+  /* Keeps a lit day's backdrop, drawn under it, inside the list. */
+  isolation: isolate;
 }
 
 .day-item {
@@ -1038,6 +1040,51 @@ a[data-slot="button"] {
 
   &:last-child {
     padding-bottom: 0;
+  }
+}
+
+/* A day pressed in the chart lights up as the scroll lands on it, then fades back, so the eye
+   finds it. A faint tint laid over the day, rows included, since they have backgrounds of their
+   own; it reaches past the day's edges a little and takes no presses. */
+.day-item[data-highlight]::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem -0.5rem 0.5rem -0.5rem;
+  z-index: 1;
+  border-radius: calc(var(--ui-radius) * 1.5);
+  background: color-mix(in oklab, var(--ui-foreground) 5%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--ui-foreground) 16%, transparent);
+  pointer-events: none;
+  animation: day-highlight 1.8s ease-out forwards;
+}
+
+/* The scroll stops a little above the day, so its light isn't cut off at the top of the screen. */
+.day-item .day-trigger {
+  scroll-margin-top: 1rem;
+}
+
+.day-item[data-highlight]:last-child::before {
+  bottom: -0.5rem;
+}
+
+@keyframes day-highlight {
+  0% {
+    opacity: 0;
+  }
+
+  12%,
+  55% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-item[data-highlight]::before {
+    animation-timing-function: steps(1, end);
   }
 }
 

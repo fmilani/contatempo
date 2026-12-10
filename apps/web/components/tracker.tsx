@@ -227,13 +227,17 @@ function HistoryPeriod({
       labelIds: labelIds.includes(id) ? labelIds.filter((other) => other !== id) : [...labelIds, id],
     })
 
-  // A day pressed in the chart: open it in the list and go there.
+  // A day pressed in the chart: open it in the list, go there, and light it up once it's in view,
+  // so the eye lands on it. The light fades on its own; a press on another bar moves it there.
   function goToDay(day: string) {
     collapse.setDay(day, true)
     requestAnimationFrame(() => {
-      const trigger = document.querySelector<HTMLElement>(`[data-day="${day}"] .day-trigger`)
-      trigger?.scrollIntoView({ behavior: "smooth", block: "start" })
-      trigger?.focus({ preventScroll: true })
+      const item = document.querySelector<HTMLElement>(`[data-day="${day}"]`)
+      const trigger = item?.querySelector<HTMLElement>(".day-trigger")
+      if (!item || !trigger) return
+      trigger.scrollIntoView({ behavior: "smooth", block: "start" })
+      trigger.focus({ preventScroll: true })
+      highlight(item)
     })
   }
 
@@ -333,6 +337,36 @@ function HistoryPeriod({
       {editing.dialogs}
     </>
   )
+}
+
+// Lights a day up once a smooth scroll to it has stopped, or at once when it's already in view, by
+// setting data-highlight, which the stylesheet animates and fades. Restarting it on a day still lit
+// plays it again.
+function highlight(item: HTMLElement) {
+  for (const lit of document.querySelectorAll("[data-highlight]")) lit.removeAttribute("data-highlight")
+  const light = () => {
+    item.removeAttribute("data-highlight")
+    // Read the layout so the removal lands before the attribute returns, which restarts it.
+    void item.offsetWidth
+    item.setAttribute("data-highlight", "")
+    item.addEventListener("animationend", () => item.removeAttribute("data-highlight"), { once: true })
+  }
+  if (!("onscrollend" in window)) return void setTimeout(light, 400)
+  const startY = window.scrollY
+  let settled = false
+  const done = () => {
+    if (settled) return
+    settled = true
+    window.removeEventListener("scrollend", done)
+    light()
+  }
+  window.addEventListener("scrollend", done, { once: true })
+  // Already in place, or at the end of the page and on screen, nothing scrolls and scrollend
+  // never comes.
+  setTimeout(() => {
+    if (!settled && window.scrollY === startY) done()
+  }, 150)
+  setTimeout(done, 1200)
 }
 
 // The previous period's entries, for the comparison: the server's to start with, when it read the

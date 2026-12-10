@@ -284,6 +284,10 @@ test("a bar per day shows its time, and pressing one opens that day in the list"
   expect(dayToggle(/November 10, 2026/).getAttribute("aria-expanded")).toBe("false")
   await user.click(within(chart).getByRole("button", { name: "Tuesday, November 10: 2h 00m" }))
   await waitFor(() => expect(dayToggle(/November 10, 2026/).getAttribute("aria-expanded")).toBe("true"))
+  // It lights up once it's there, to catch the eye, and only it.
+  const day = dayToggle(/November 10, 2026/).closest("[data-day]") as HTMLElement
+  await waitFor(() => expect(day.hasAttribute("data-highlight")).toBe(true), { timeout: 2000 })
+  expect(document.querySelectorAll("[data-highlight]")).toHaveLength(1)
 })
 
 test("the total and each label are compared with the period before", async () => {

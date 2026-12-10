@@ -1,4 +1,14 @@
 import type { Entry, Label } from "./api"
+
+// How many reports a user can email a month, for messages and the account menu: the database
+// enforces it, in claim_report_send.
+export const REPORTS_PER_MONTH = 5
+
+// When this month's reports start over: the 1st of next month. A month is a calendar month in
+// UTC, as the database counts it.
+export function reportsResetOn(now: Date) {
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
+}
 import { readableDescription } from "./description"
 import { dateKey, durationOf, formatDuration, type DayRange } from "./time"
 

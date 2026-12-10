@@ -6,12 +6,15 @@ import { afterEach, beforeEach, expect, test, vi } from "bun:test"
 import { AccountMenu, initials } from "@/components/account-menu"
 import { AppPreferences } from "@/components/app-preferences"
 import { colorScheme, migrateTheme } from "@/components/theme"
+import { reportsResetOn } from "@/lib/report"
 
 let systemDark = false
 const listeners = new Set<() => void>()
 
 beforeEach(() => {
   systemDark = false
+  reportsLeft = 3
+  rpc.mockClear()
   vi.spyOn(window, "matchMedia").mockImplementation(
     (query: string) =>
       ({
@@ -33,9 +36,15 @@ afterEach(() => {
 })
 
 // A Supabase client whose session is a Google user, or no one.
+// It answers how many reports are left with `reportsLeft`, which a test can change.
+let reportsLeft = 3
+const rpc = vi.fn(async (name: string) =>
+  name === "report_sends_left" ? { data: reportsLeft, error: null } : { data: null, error: { message: "no" } }
+)
 function fakeSupabase(user: object | null) {
   return {
     auth: { getSession: async () => ({ data: { session: user ? { user } : null }, error: null }) },
+    rpc,
   } as unknown as SupabaseClient
 }
 
@@ -146,6 +155,44 @@ test("signed out, the button is a person icon, and the menu offers signing in", 
   expect(signIn.getAttribute("href")).toBe("/login")
   expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull()
   expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeTruthy()
+})
+
+test("signed in, it shows how many reports are left this month, read again each time it opens", async () => {
+  const user = userEvent.setup()
+  renderMenu()
+
+  const trigger = await screen.findByRole("button", { name: /^Account: / })
+  await user.click(trigger)
+  const meter = await screen.findByRole("meter", { name: "Email reports" })
+  expect(meter.getAttribute("aria-valuenow")).toBe("3")
+  expect(meter.getAttribute("aria-valuemax")).toBe("5")
+  expect(meter.getAttribute("aria-valuetext")).toBe("3 of 5 left this month")
+  expect(screen.getByText("3 of 5 left")).toBeTruthy()
+  expect(screen.getByText(/^Starts over on /)).toBeTruthy()
+
+  // A report sent since: the next time it opens, the count has gone down.
+  await user.click(trigger)
+  reportsLeft = 0
+  await user.click(trigger)
+  await waitFor(() =>
+    expect(screen.getByRole("meter", { name: "Email reports" }).getAttribute("aria-valuenow")).toBe("0")
+  )
+  expect(screen.getByText(/^None left this month\. Starts over on /)).toBeTruthy()
+})
+
+test("signed out, there's no report count, and nothing is asked for", async () => {
+  const user = userEvent.setup()
+  renderMenu({ signedIn: false, user: null })
+
+  await user.click(screen.getByRole("button", { name: "Account" }))
+  await screen.findByRole("radiogroup", { name: "Theme" })
+  expect(screen.queryByRole("meter")).toBeNull()
+  expect(rpc).not.toHaveBeenCalled()
+})
+
+test("reports start over on the 1st of next month, in UTC as the database counts", () => {
+  expect(reportsResetOn(new Date("2026-12-10T12:00:00Z")).toISOString()).toBe("2027-01-01T00:00:00.000Z")
+  expect(reportsResetOn(new Date("2026-01-31T23:59:59Z")).toISOString()).toBe("2026-02-01T00:00:00.000Z")
 })
 
 test("without a picture, initials stand in", () => {

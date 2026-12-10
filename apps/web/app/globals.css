@@ -464,6 +464,46 @@ body {
   }
 }
 
+/* This month's email reports: a bar of how many are left, and when they start over. */
+.account-reports {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.375rem 0.5rem 0.5rem;
+  border-bottom: 1px solid var(--ui-border);
+
+  & [data-slot="meter"] {
+    min-width: 0;
+    gap: 0.375rem;
+  }
+
+  & [data-slot="meter-label"] {
+    color: var(--ui-muted-foreground);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+
+  & [data-slot="meter-value"] {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  & [data-slot="meter-track"] {
+    height: 0.375rem;
+    border-radius: 9999px;
+  }
+
+  & [data-slot="meter-indicator"] {
+    border-radius: 9999px;
+  }
+
+  & .account-reports-hint {
+    color: var(--ui-muted-foreground);
+    font-size: 0.75rem;
+  }
+}
+
 /* Theme: Light, Dark and System side by side, the width of the menu. */
 .account-theme {
   display: flex;

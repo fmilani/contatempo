@@ -11,6 +11,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@ui-sdk/react/popover"
+import { Meter, MeterIndicator, MeterLabel, MeterTrack, MeterValue } from "@ui-sdk/react/meter"
 import { usePreference } from "@ui-sdk/react/preferences"
 import {
   SegmentedControl,
@@ -18,8 +19,9 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control"
 import Link from "next/link"
-import { useEffect, useId, useState } from "react"
+import { useCallback, useEffect, useId, useState } from "react"
 import { LogInIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon, UserIcon } from "./icons"
+import { REPORTS_PER_MONTH, reportsResetOn } from "@/lib/report"
 import { colorScheme } from "./theme"
 
 // Who's signed in, as the menu shows them: a name, an email and a picture, from the account's
@@ -47,6 +49,55 @@ function useProfile(supabase: SupabaseClient, signedIn: boolean | null) {
   }
 }
 
+// How many reports the user can still email this month. Read once the page loads, so the menu
+// opens with it rather than growing under the pointer, and again each time it opens, so a report
+// sent since shows. Null until the first read, or when it fails.
+function useReportsLeft(supabase: SupabaseClient, signedIn: boolean | null) {
+  const [left, setLeft] = useState<number | null>(null)
+  const refresh = useCallback(() => {
+    if (!signedIn) return () => {}
+    let gone = false
+    void supabase.rpc("report_sends_left").then(({ data, error }) => {
+      if (!gone && !error && typeof data === "number") setLeft(data)
+    })
+    return () => {
+      gone = true
+    }
+  }, [supabase, signedIn])
+  useEffect(refresh, [refresh])
+  return { left: signedIn ? left : null, refresh }
+}
+
+// "January 1", in the reader's language, for the 1st of the month the reports start over.
+function formatResetDay(now: Date) {
+  return new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric", timeZone: "UTC" }).format(
+    reportsResetOn(now)
+  )
+}
+
+function ReportsLeft({ left }: { left: number }) {
+  return (
+    <div className="account-reports">
+      <Meter
+        value={left}
+        max={REPORTS_PER_MONTH}
+        getValueLabel={(value) => `${value} of ${REPORTS_PER_MONTH} left this month`}
+      >
+        <MeterLabel>Email reports</MeterLabel>
+        <MeterValue>
+          {left} of {REPORTS_PER_MONTH} left
+        </MeterValue>
+        <MeterTrack>
+          <MeterIndicator />
+        </MeterTrack>
+      </Meter>
+      <span className="account-reports-hint">
+        {left === 0 ? "None left this month. " : ""}Starts over on {formatResetDay(new Date())}.
+      </span>
+    </div>
+  )
+}
+
 // One or two letters for when there's no picture, or while it loads.
 function initials(name: string) {
   const words = name.trim().split(/\s+/).filter(Boolean)
@@ -69,9 +120,14 @@ function AccountMenu({
   const profile = useProfile(supabase, signedIn)
   const { value } = usePreference(colorScheme)
   const themeLabel = useId()
+  const reports = useReportsLeft(supabase, signedIn)
 
   return (
-    <Popover>
+    <Popover
+      onOpenChange={(open) => {
+        if (open) reports.refresh()
+      }}
+    >
       <PopoverTrigger
         className="account-trigger"
         aria-label={profile ? `Account: ${profile.name}` : "Account"}
@@ -98,6 +154,7 @@ function AccountMenu({
         ) : (
           <PopoverTitle className="sr-only">Account</PopoverTitle>
         )}
+        {reports.left !== null ? <ReportsLeft left={reports.left} /> : null}
         <div className="account-theme">
           <span id={themeLabel} className="account-theme-label">
             Theme

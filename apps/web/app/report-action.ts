@@ -3,13 +3,9 @@
 import { Resend } from "resend"
 import { createApi, inFilter } from "@/lib/api"
 import { parseHistoryQuery } from "@/lib/history-query"
-import { buildReport } from "@/lib/report"
+import { buildReport, REPORTS_PER_MONTH } from "@/lib/report"
 import { createClient } from "@/lib/supabase/server"
 import { isTimeZone, rangeToInstantsIn } from "@/lib/time"
-
-// How many reports a user can email a month, for the message: the database enforces it. Not
-// exported, since a "use server" file may only export async functions.
-const REPORTS_PER_MONTH = 5
 
 // `left` is how many sends this month are left after this one, when the count is known.
 export type ReportResult =

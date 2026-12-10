@@ -17,7 +17,8 @@ import { ApiProvider } from "./api-context"
 import { HistoryIcon, TrackIcon } from "./icons"
 import { AccountMenu } from "./account-menu"
 import { HeaderTimer } from "./header-timer"
-import { TimerSlotProvider } from "./timer-slot"
+import { TabTitle } from "./tab-title"
+import { TrackerProvider } from "./timer-slot"
 import { UpdateNotice } from "./update-notice"
 import { useSignedIn } from "./use-signed-in"
 
@@ -82,7 +83,7 @@ function Shell({ children }: { children: ReactNode }) {
 
   return (
     <ApiProvider api={api} serverData={generation === 0}>
-      <TimerSlotProvider>
+      <TrackerProvider api={api}>
       <div className="app-page mx-auto flex w-full max-w-3xl flex-col gap-6 px-4">
         {/* Fixed at the top, so the timer in it is always at hand, with the page scrolling
             under its frosted background. */}
@@ -121,11 +122,12 @@ function Shell({ children }: { children: ReactNode }) {
             )
           })}
         </nav>
+        <TabTitle />
         <div key={generation} className="contents">
           {children}
         </div>
       </div>
-      </TimerSlotProvider>
+      </TrackerProvider>
       <OverlayHost toast={{ "data-agent-hidden": "" } as object} />
       <UpdateNotice />
     </ApiProvider>

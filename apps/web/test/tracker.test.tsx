@@ -4,7 +4,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { OverlayHost } from "@ui-sdk/react/overlays"
 import { useState, type ReactNode } from "react"
 import { HeaderTimer } from "@/components/header-timer"
-import { TimerSlotProvider } from "@/components/timer-slot"
+import { TrackerProvider } from "@/components/timer-slot"
 import { expect, setSystemTime, test, vi } from "bun:test"
 import { HistoryView, RECENT_DAYS, TimerView, type EmailReport } from "@/components/tracker"
 import { RECENT_PAGE } from "@/lib/recent"
@@ -31,12 +31,12 @@ const entries: Entry[] = [
 // The page with the app's header, which holds the timer, as the shell lays them out.
 function WithHeader({ children }: { children: ReactNode }) {
   return (
-    <TimerSlotProvider>
+    <TrackerProvider>
       <header>
         <HeaderTimer />
       </header>
       {children}
-    </TimerSlotProvider>
+    </TrackerProvider>
   )
 }
 
@@ -351,9 +351,11 @@ test("adds a past entry by hand, one hour long by default", async () => {
 test("an agent can find every control, start and stop a timer, and needs a person to delete", async () => {
   const { entries: stored } = await setup()
 
+  // Toasts are hidden from agents in the app (the shell marks them data-agent-hidden), and one
+  // left by an earlier test file can linger in the shared toaster here.
   const components = agent
     .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more")
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "toast")
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

@@ -15,7 +15,8 @@ import { labelIdsIn, normalizeDescription, readableDescription } from "@/lib/des
 import { durationOf, formatClock } from "@/lib/time"
 import { DescriptionInput, DescriptionText } from "./description-input"
 import { PlayIcon, StopIcon } from "./icons"
-import { useTimerSlot, useTimerSource, type TimerSource } from "./timer-slot"
+import type { TrackerStore } from "@/lib/tracker-store"
+import { useTimerState, useTrackerStore } from "./timer-slot"
 
 const SAVE_DELAY = 400
 
@@ -68,8 +69,8 @@ function RunningDescription({
 }: {
   entry: Entry
   labels: Label[]
-  setDetails: TimerSource["setDetails"]
-  createLabel: TimerSource["createLabel"]
+  setDetails: TrackerStore["setDetails"]
+  createLabel: TrackerStore["createLabel"]
   flushRef: RefObject<(() => void) | null>
   autoFocus: boolean
   boxed?: boolean
@@ -135,10 +136,10 @@ function RunningDescription({
 // The timer, in the header of every page. Idle, the app's name and Start. Running, the name gives
 // way to the timer: a live dot, the time, the description and Stop. On a computer the description
 // is typed in the header itself; on a phone the timer opens a sheet to edit it. S starts and stops
-// it from anywhere. It acts on the page's own data, so the page's list follows at once.
+// it from anywhere. It acts on the app's store, so the page's list follows at once.
 function HeaderTimer() {
-  const source = useTimerSource()
-  const slot = useTimerSlot()
+  const timer = useTimerState()
+  const store = useTrackerStore()
   const phone = usePhone()
   const flushRef = useRef<(() => void) | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -146,7 +147,7 @@ function HeaderTimer() {
   // when the page loaded doesn't.
   const [startedHere, setStartedHere] = useState<string | null>(null)
   const [pendingStart, setPendingStart] = useState(false)
-  const running = source?.ready ? source.running : null
+  const running = timer?.known ? timer.running : null
   // On a phone, Start opens the sheet once the timer's pill is on the page: a popover that mounts
   // already open counts as rendered open, which moves no focus, and the description should take it.
   const [openSheetFor, setOpenSheetFor] = useState<string | null>(null)
@@ -177,20 +178,19 @@ function HeaderTimer() {
     setSheetFromStart(false)
   }
 
-  // Read from the slot rather than this render: a page asking to start, like Track opened from
-  // the play button, asks in the same moment it hands over its timer, before this re-renders.
+  // Read from the store rather than this render: a page asking to start, like Track opened from
+  // the play button, can ask in the same moment the store learns whether a timer runs.
   function start(at?: string) {
-    const current = slot?.get() ?? source
-    if (!current?.ready || current.running) return
+    const current = store.get()
+    if (!current.known || current.running) return
     setPendingStart(true)
-    current.start(at)
+    store.start(at)
   }
 
   function stop() {
-    const current = slot?.get() ?? source
-    if (!current?.running) return
+    if (!store.get().running) return
     flushRef.current?.()
-    current.stop()
+    store.stop()
   }
 
   // A page asking for a timer, like Track when the home page's play button opened it, starts it
@@ -199,11 +199,11 @@ function HeaderTimer() {
   useEffect(() => {
     startRef.current = start
   })
-  useEffect(() => slot?.listenStart((at) => startRef.current(at)), [slot])
+  useEffect(() => store.listenStart((at) => startRef.current(at)), [store])
 
   useShortcut("s", () => (running ? stop() : start()), {
     description: "Start or stop the timer",
-    when: () => source?.ready === true,
+    when: () => store.get().known,
   })
   const hint = useShortcutHint("s")
   const keys = plain(hint.text)
@@ -214,7 +214,7 @@ function HeaderTimer() {
     </Link>
   )
 
-  if (!source?.ready) return <div className="header-timer-slot">{brand}</div>
+  if (!timer?.known) return <div className="header-timer-slot">{brand}</div>
 
   if (!running) {
     return (
@@ -247,7 +247,7 @@ function HeaderTimer() {
       <StopIcon />
     </Button>
   )
-  const byId = new Map(source.labels.map((label) => [label.id, label]))
+  const byId = new Map(timer.labels.map((label) => [label.id, label]))
 
   if (!phone) {
     return (
@@ -259,9 +259,9 @@ function HeaderTimer() {
             <RunningDescription
               key={running.id}
               entry={running}
-              labels={source.labels}
-              setDetails={source.setDetails}
-              createLabel={source.createLabel}
+              labels={timer.labels}
+              setDetails={store.setDetails}
+              createLabel={store.createLabel}
               flushRef={flushRef}
               autoFocus={running.id === startedHere}
             />
@@ -306,9 +306,9 @@ function HeaderTimer() {
           <RunningDescription
             key={running.id}
             entry={running}
-            labels={source.labels}
-            setDetails={source.setDetails}
-            createLabel={source.createLabel}
+            labels={timer.labels}
+            setDetails={store.setDetails}
+            createLabel={store.createLabel}
             flushRef={flushRef}
             autoFocus={false}
             boxed

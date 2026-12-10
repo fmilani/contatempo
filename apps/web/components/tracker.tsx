@@ -20,7 +20,7 @@ import { CollapseAllToggle, EntryList, useDayCollapse } from "./entry-list"
 import { HistorySummary } from "./history-summary"
 import { MailIcon } from "./icons"
 import { PeriodPicker } from "./period-picker"
-import { useKnownRunning, usePublishTimer, useTimerSlot } from "./timer-slot"
+import { useTrackerStore } from "./timer-slot"
 import { useNow } from "./use-now"
 import { RECENT_DAYS } from "./recent-days"
 import { useTimeZone } from "./time-zone"
@@ -92,8 +92,7 @@ function TimerView({
   TrackerOptions,
   "initialRecent" | "onWritesSettled"
 >) {
-  const knownRunning = useKnownRunning()
-  const tracker = useTracker(api, recentQuery, { initialRecent, onWritesSettled, knownRunning })
+  const tracker = useTracker(api, recentQuery, { initialRecent, onWritesSettled })
   const timeZone = useTimeZone()
   const editing = useEntryEditing(tracker)
   const { labels, running } = tracker
@@ -105,26 +104,16 @@ function TimerView({
       : tracker.entries
   const now = useNow(running !== null)
   const collapse = useDayCollapse(entries)
-  usePublishTimer({
-    ready: tracker.runningKnown,
-    adopt: tracker.adoptRunning,
-    running,
-    labels,
-    start: tracker.start,
-    stop: tracker.stop,
-    setDetails: tracker.setDetails,
-    createLabel: tracker.createLabel,
-  })
 
   // Opened from the home page's play button: start, timed from the tap, through the header, so
   // its description takes focus as a Start pressed there would. Asked once the page knows whether
   // a timer already runs, which it keeps rather than replaces.
-  const slot = useTimerSlot()
-  const loaded = tracker.entries !== null
+  const store = useTrackerStore()
+  const loaded = tracker.entries !== null && tracker.runningKnown
   const asked = useRef(false)
   const startIfAsked = useEffectEvent(() => {
     const at = takeStartRequest?.()
-    if (at && !running) slot?.requestStart(at)
+    if (at && !running) store.requestStart(at)
   })
   useEffect(() => {
     if (!loaded || asked.current) return
@@ -214,25 +203,10 @@ function HistoryPeriod({
 }: HistoryViewProps & { today: string }) {
   const range = query.range ?? defaultRange(today)
   const { labelIds } = query
-  const knownRunning = useKnownRunning()
-  const tracker = useTracker(
-    api,
-    { range, labelIds: noLabels },
-    { initial, onWritesSettled, knownRunning }
-  )
+  const tracker = useTracker(api, { range, labelIds: noLabels }, { initial, onWritesSettled })
   const editing = useEntryEditing(tracker)
   const { labels, running, filter } = tracker
   const timeZone = useTimeZone()
-  usePublishTimer({
-    ready: tracker.runningKnown,
-    adopt: tracker.adoptRunning,
-    running,
-    labels,
-    start: tracker.start,
-    stop: tracker.stop,
-    setDetails: tracker.setDetails,
-    createLabel: tracker.createLabel,
-  })
   const { from, to } = timeZone ? rangeToInstantsIn(range, timeZone) : rangeToInstants(range)
   // The server read the previous period along with this one, so its entries fit when this did.
   const seededPrevious =

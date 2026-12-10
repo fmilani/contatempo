@@ -1,0 +1,368 @@
+"use client"
+
+import type { Entry, Label } from "@/lib/api"
+import {
+  buckets,
+  dayDate,
+  inRange,
+  periodOf,
+  previousName,
+  type Bucket,
+} from "@/lib/period"
+import { dateKey, durationOf, formatDuration, type DayRange } from "@/lib/time"
+import { LabelDot } from "./label-picker"
+
+type Props = {
+  // Every entry of the period, the running one included when it's in it, whatever the label
+  // filter: the labels list all of them, so another can be picked.
+  entries: Entry[]
+  // The previous period's, likewise, or null while they load.
+  previous: Entry[] | null
+  labels: Label[]
+  range: DayRange
+  // The instants the period and the previous one start at, for comparing like with like.
+  from: string
+  previousFrom: string
+  today: string
+  timeZone: string | undefined
+  now: number
+  labelIds: string[]
+  onToggleLabel: (id: string) => void
+  onClearLabels: () => void
+  onPickDay: (day: string) => void
+  onPickRange: (range: DayRange) => void
+}
+
+// The time each entry spends on each label, as [labelId or null, ms]. An entry with several labels
+// counts in full toward each, like the list, except where `split` asks for its time to be shared
+// between them, for the chart, whose bars must add up to the day.
+function labelShares(entry: Entry, ms: number, known: Set<string>, split: boolean) {
+  const ids = entry.labelIds.filter((id) => known.has(id))
+  if (ids.length === 0) return [[null, ms]] as const
+  return ids.map((id) => [id, split ? ms / ids.length : ms] as const)
+}
+
+function totalsByLabel(entries: Entry[], known: Set<string>, duration: (entry: Entry) => number) {
+  const totals = new Map<string | null, number>()
+  for (const entry of entries) {
+    for (const [id, ms] of labelShares(entry, duration(entry), known, false)) {
+      totals.set(id, (totals.get(id) ?? 0) + ms)
+    }
+  }
+  return totals
+}
+
+const sum = (values: Iterable<number>) => [...values].reduce((a, b) => a + b, 0)
+
+// "▲ 3h 10m more than last week", or "Same as" when they're within a minute.
+function changeText(current: number, before: number, name: string) {
+  const diff = current - before
+  if (before === 0 && current === 0) return null
+  if (before === 0) return `Nothing tracked ${name}`
+  if (Math.abs(diff) < 60_000) return `Same as ${name}`
+  return `${diff > 0 ? "▲" : "▼"} ${formatDuration(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${name}`
+}
+
+// "+2h 10m", "−45m", or nothing when it hardly changed.
+function shortChange(diff: number) {
+  if (Math.abs(diff) < 60_000) return "–"
+  return `${diff > 0 ? "+" : "−"}${formatDuration(Math.abs(diff))}`
+}
+
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "narrow", timeZone: "UTC" })
+const monthName = new Intl.DateTimeFormat(undefined, { month: "narrow", timeZone: "UTC" })
+const longDay = new Intl.DateTimeFormat(undefined, {
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  timeZone: "UTC",
+})
+const longMonth = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" })
+
+// What sits under a bar: the weekday in a week, every seventh day's number in a longer span of
+// days, and the month's initial in a year.
+function bucketCaption(bucket: Bucket, index: number, count: number) {
+  if (bucket.kind === "month") return monthName.format(dayDate(bucket.from))
+  if (count <= 7) return weekday.format(dayDate(bucket.from))
+  return index % 7 === 0 || index === count - 1 ? String(Number(bucket.from.slice(8))) : ""
+}
+
+// The top of the History page: how much was tracked in the period, against the one before, a bar
+// per day (or month) split by label, and the time by label with the same comparison. Pressing a
+// label shows only its entries; pressing a day goes to it in the list.
+function HistorySummary({
+  entries,
+  previous,
+  labels,
+  range,
+  from,
+  previousFrom,
+  today,
+  timeZone,
+  now,
+  labelIds,
+  onToggleLabel,
+  onClearLabels,
+  onPickDay,
+  onPickRange,
+}: Props) {
+  const known = new Set(labels.map((label) => label.id))
+  const byId = new Map(labels.map((label) => [label.id, label]))
+  const duration = (entry: Entry) => durationOf(entry, now)
+
+  // A period still going on is compared with the previous one up to the same point, so a
+  // Wednesday isn't set against a whole week. A finished one is compared in full.
+  const ongoing = inRange(today, range)
+  const cut = Date.parse(previousFrom) + (now - Date.parse(from))
+  const previousDuration = (entry: Entry) => {
+    if (!ongoing) return durationOf(entry, now)
+    const start = Date.parse(entry.startedAt)
+    const end = Math.min(entry.endedAt ? Date.parse(entry.endedAt) : now, cut)
+    return Math.max(0, end - start)
+  }
+  const name = previousName(range)
+  const compareName = ongoing ? name.replace(/^last /, "this time last ") : name
+
+  // The total, the comparison and the chart are of the labels picked, or everything.
+  const matches = (entry: Entry) =>
+    labelIds.length === 0 || entry.labelIds.some((id) => labelIds.includes(id))
+  const shown = entries.filter(matches)
+  const shownBefore = previous?.filter(matches) ?? null
+
+  const current = totalsByLabel(entries, known, duration)
+  // Nothing tracked before: each label's change would only repeat its time, so none is shown.
+  const previousAny = previous?.some((entry) => previousDuration(entry) > 0) ?? false
+  const before = previous && previousAny ? totalsByLabel(previous, known, previousDuration) : null
+  const allTotal = sum(entries.map(duration))
+  const total = sum(shown.map(duration))
+  const previousTotal = shownBefore ? sum(shownBefore.map(previousDuration)) : 0
+  const change = shownBefore ? changeText(total, previousTotal, compareName) : null
+
+  const daysTracked = new Set(
+    shown.filter((entry) => duration(entry) > 0).map((entry) => dateKey(new Date(entry.startedAt), timeZone))
+  ).size
+
+  // Labels by time, then the time without one. A label being filtered on stays listed even
+  // without time, so it can be turned off.
+  const rows = labels
+    .filter((label) => (current.get(label.id) ?? 0) > 0 || labelIds.includes(label.id))
+    .sort((a, b) => (current.get(b.id) ?? 0) - (current.get(a.id) ?? 0) || a.name.localeCompare(b.name))
+  const unlabeled = current.get(null) ?? 0
+  const previousUnlabeled = before?.get(null) ?? 0
+  const scale = Math.max(1, ...current.values(), ...(before ? before.values() : []))
+  const multiLabel = entries.some((entry) => entry.labelIds.filter((id) => known.has(id)).length > 1)
+
+  // The chart: each bucket's time by label, shared out where an entry has several.
+  const bars = buckets(range).map((bucket) => {
+    const parts = new Map<string | null, number>()
+    for (const entry of shown) {
+      const day = dateKey(new Date(entry.startedAt), timeZone)
+      if (!inRange(day, [bucket.from, bucket.to])) continue
+      for (const [id, ms] of labelShares(entry, duration(entry), known, true)) {
+        parts.set(id, (parts.get(id) ?? 0) + ms)
+      }
+    }
+    return { bucket, parts, total: sum(parts.values()) }
+  })
+  const tallest = Math.max(1, ...bars.map((bar) => bar.total))
+  const order = [...rows.map((label) => label.id), null]
+  const period = periodOf(range)
+
+  return (
+    <section aria-label="Summary" className="history-summary">
+      <div className="history-totals">
+        <div>
+          <h2 className="history-caption">Tracked</h2>
+          <p className="history-total">{formatDuration(total)}</p>
+          {/* Kept a line tall while the previous period loads, so nothing below jumps. */}
+          <p className="history-change">{change ?? " "}</p>
+        </div>
+        {daysTracked > 0 ? (
+          <p className="history-days">
+            {daysTracked} {daysTracked === 1 ? "day" : "days"}
+            <br />
+            {formatDuration(total / daysTracked)} a day
+          </p>
+        ) : null}
+      </div>
+
+      {total > 0 ? (
+        <ol aria-label={`Time by ${bars[0]?.bucket.kind ?? "day"}`} className="history-chart" data-count={bars.length}>
+          {bars.map(({ bucket, parts, total: barTotal }, index) => {
+            const future = bucket.from > today
+            const named =
+              bucket.kind === "month" ? longMonth.format(dayDate(bucket.from)) : longDay.format(dayDate(bucket.from))
+            const segments = order.flatMap((id) => {
+              const ms = parts.get(id) ?? 0
+              return ms > 0 ? [{ id, ms }] : []
+            })
+            const bar = (
+              <span className="history-bar" style={{ height: `${(barTotal / tallest) * 100}%` }}>
+                {segments.map(({ id, ms }) => (
+                  <span
+                    key={id ?? "none"}
+                    className="history-bar-part"
+                    data-unlabeled={id === null ? "" : undefined}
+                    style={{ flexGrow: ms, backgroundColor: id ? byId.get(id)?.color : undefined }}
+                  />
+                ))}
+              </span>
+            )
+            const caption = (
+              <span className="history-bar-caption" aria-hidden="true">
+                {bucketCaption(bucket, index, bars.length)}
+              </span>
+            )
+            return (
+              <li
+                key={bucket.key}
+                className="history-chart-item"
+                data-today={bucket.kind === "day" && bucket.from === today ? "" : undefined}
+                data-future={future ? "" : undefined}
+              >
+                {barTotal > 0 ? (
+                  <button
+                    type="button"
+                    className="history-bar-button"
+                    aria-label={`${named}: ${formatDuration(barTotal)}`}
+                    title={`${named} · ${formatDuration(barTotal)}`}
+                    onClick={() =>
+                      bucket.kind === "month"
+                        ? onPickRange([bucket.from, bucket.to])
+                        : onPickDay(bucket.from)
+                    }
+                  >
+                    {bar}
+                    {caption}
+                  </button>
+                ) : (
+                  <span className="history-bar-button" aria-label={`${named}: nothing tracked`} role="img">
+                    {bar}
+                    {caption}
+                  </span>
+                )}
+              </li>
+            )
+          })}
+        </ol>
+      ) : null}
+
+      {rows.length > 0 ? (
+        <div className="history-labels">
+          <div className="history-labels-head">
+            <h2 className="history-caption">
+              By label
+              {before ? <span className="history-caption-aside"> · vs {compareName}</span> : null}
+            </h2>
+            {labelIds.length > 0 ? (
+              <button type="button" className="history-clear" onClick={onClearLabels}>
+                Show all
+              </button>
+            ) : null}
+          </div>
+          <ul aria-label="Time by label" className="history-label-list">
+            {rows.map((label) => {
+              const ms = current.get(label.id) ?? 0
+              const was = before?.get(label.id) ?? 0
+              const on = labelIds.includes(label.id)
+              return (
+                <li key={label.id}>
+                  <button
+                    type="button"
+                    className="history-label"
+                    aria-pressed={on}
+                    data-dimmed={labelIds.length > 0 && !on ? "" : undefined}
+                    title={on ? `Stop showing only ${label.name}` : `Show only ${label.name}`}
+                    onClick={() => onToggleLabel(label.id)}
+                  >
+                    <LabelRow
+                      name={label.name}
+                      color={label.color}
+                      ms={ms}
+                      was={before ? was : null}
+                      total={allTotal}
+                      scale={scale}
+                    />
+                  </button>
+                </li>
+              )
+            })}
+            {unlabeled > 0 || previousUnlabeled > 0 ? (
+              <li
+                className="history-label"
+                data-unlabeled=""
+                data-dimmed={labelIds.length > 0 ? "" : undefined}
+              >
+                <LabelRow
+                  name="No label"
+                  color={null}
+                  ms={unlabeled}
+                  was={before ? previousUnlabeled : null}
+                  total={allTotal}
+                  scale={scale}
+                />
+              </li>
+            ) : null}
+          </ul>
+          {multiLabel ? (
+            <p className="history-note">
+              An entry with several labels counts toward each of them, so the shares can add up to
+              more than {period ? "the total" : "100%"}.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+// A label's line: its name, time and share, then its time as a bar with the previous period's
+// fainter under it, and the change.
+function LabelRow({
+  name,
+  color,
+  ms,
+  was,
+  total,
+  scale,
+}: {
+  name: string
+  color: string | null
+  ms: number
+  was: number | null
+  total: number
+  scale: number
+}) {
+  const share = total > 0 ? Math.round((ms / total) * 100) : 0
+  return (
+    <>
+      <span className="history-label-name">
+        {color ? (
+          <LabelDot color={color} />
+        ) : (
+          <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full border border-current" />
+        )}
+        <span className="truncate">{name}</span>
+      </span>
+      <span className="history-label-time">{formatDuration(ms)}</span>
+      <span className="history-label-share">{share}%</span>
+      <span className="history-label-bars" aria-hidden="true">
+        <span className="history-label-bar" style={{ width: `${(ms / scale) * 100}%`, backgroundColor: color ?? undefined }} />
+        {was !== null ? (
+          <span
+            className="history-label-bar"
+            data-previous=""
+            style={{ width: `${(was / scale) * 100}%`, backgroundColor: color ?? undefined }}
+          />
+        ) : null}
+      </span>
+      {was !== null ? (
+        <span className="history-label-change" aria-label={`${shortChange(ms - was)} compared with before`}>
+          {shortChange(ms - was)}
+        </span>
+      ) : null}
+    </>
+  )
+}
+
+export { HistorySummary }

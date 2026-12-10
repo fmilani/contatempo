@@ -6,7 +6,6 @@ import {
   formatDuration,
   fromLocalInput,
   keepRecentDays,
-  rangePresets,
   rangeToInstants,
   startOfDay,
   toLocalInput,
@@ -24,25 +23,6 @@ test("a day range covers both local days in full", () => {
   const { from, to } = rangeToInstants(["2026-11-10", "2026-11-12"])
   expect(new Date(from)).toEqual(new Date(2026, 10, 10))
   expect(new Date(to)).toEqual(new Date(2026, 10, 13))
-})
-
-test("presets end today and start the week on Monday", () => {
-  const presets = Object.fromEntries(
-    rangePresets(new Date(2026, 10, 18, 9)).map((preset) => [preset.label, preset.value])
-  )
-  expect(presets).toEqual({
-    Today: ["2026-11-18", "2026-11-18"],
-    "This week": ["2026-11-16", "2026-11-18"],
-    "Last 7 days": ["2026-11-12", "2026-11-18"],
-    "This month": ["2026-11-01", "2026-11-18"],
-  })
-})
-
-test("presets that cover the same days are offered once", () => {
-  const sunday = rangePresets(new Date(2026, 10, 15, 9)).map((preset) => preset.label)
-  expect(sunday).toEqual(["Today", "This week", "This month"])
-  const firstOfMonth = rangePresets(new Date(2026, 11, 1, 9)).map((preset) => preset.label)
-  expect(firstOfMonth).toEqual(["Today", "This week", "Last 7 days"])
 })
 
 test("local input values round-trip through UTC instants", () => {

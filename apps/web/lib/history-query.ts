@@ -30,8 +30,8 @@ export function serializeHistoryQuery({ range, labelIds }: HistoryQuery) {
   return params.toString()
 }
 
-// What the server gives the History page to start with: its labels and the finished entries its
-// filters match. `filterKey` names the filters as the instants they mean, so the browser can tell
+// What the server gives the History page to start with: its labels, the finished entries of its
+// period, whatever the label filter, and the previous period's, for the comparison. `filterKey` names the filters as the instants they mean, so the browser can tell
 // whether the data fits its own reading of them; a time zone the server didn't know yet makes them
 // differ. The running timer isn't included: it changes by the second, so it's always read fresh.
 export type HistoryData = {
@@ -39,8 +39,11 @@ export type HistoryData = {
   // The user's time zone, from the tz cookie, which the server read the days in. Undefined before
   // the browser has set it: then nothing time-based is rendered on the server.
   timeZone?: string
+  // Today in that zone, which the page's default period, this week, is worked out from.
+  today?: string
   labels: import("./api").Label[]
   entries: import("./api").Entry[]
+  previous?: import("./api").Entry[]
 }
 
 export function filterKey(from: string | undefined, to: string | undefined, labelIds: string[]) {

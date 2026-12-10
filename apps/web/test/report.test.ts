@@ -98,3 +98,11 @@ test("with some labelled time, unlabelled time still shows as No label", () => {
   expect(html).toContain("No label")
   expect(html).toContain("height:8px")
 })
+
+test("the report compares the period with the one before, as the page does", () => {
+  const { text, html } = buildReport({ ...base, previous: { total: 3_600_000, name: "the 2 days before" } })
+  expect(text).toContain("▲ 1h 35m more than the 2 days before")
+  expect(html).toContain("▲ 1h 35m more than the 2 days before")
+  expect(buildReport({ ...base, previous: { total: 0, name: "last week" } }).text).toContain("Nothing tracked last week")
+  expect(buildReport(base).text).not.toContain("than")
+})

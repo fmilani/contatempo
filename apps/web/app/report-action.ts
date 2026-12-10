@@ -3,9 +3,10 @@
 import { Resend } from "resend"
 import { createApi, inFilter } from "@/lib/api"
 import { parseHistoryQuery } from "@/lib/history-query"
+import { defaultRange, previousName, previousRange } from "@/lib/period"
 import { buildReport, REPORTS_PER_MONTH } from "@/lib/report"
 import { createClient } from "@/lib/supabase/server"
-import { isTimeZone, rangeToInstantsIn } from "@/lib/time"
+import { dateKey, durationOf, isTimeZone, rangeToInstantsIn } from "@/lib/time"
 
 // `left` is how many sends this month are left after this one, when the count is known.
 export type ReportResult =
@@ -32,8 +33,12 @@ export async function emailHistoryReport(
 
   const zone = isTimeZone(timeZone) ? timeZone : "UTC"
   const lang = safeLocale(locale)
-  const { range, labelIds } = parseHistoryQuery(new URLSearchParams(query))
-  const instants = range ? rangeToInstantsIn(range, zone) : {}
+  // The period on the page; without one, the page shows this week.
+  const parsed = parseHistoryQuery(new URLSearchParams(query))
+  const { labelIds } = parsed
+  const range = parsed.range ?? defaultRange(dateKey(new Date(), zone))
+  const instants = rangeToInstantsIn(range, zone)
+  const before = rangeToInstantsIn(previousRange(range), zone)
   const api = createApi(supabase)
 
   // One of this month's sends, claimed before anything is read or sent, so two presses at once
@@ -51,10 +56,11 @@ export async function emailHistoryReport(
 
   let report
   try {
-    const [labels, entries, running] = await Promise.all([
+    const [labels, entries, running, earlier] = await Promise.all([
       api.listLabels(),
       api.listEntries({ ...instants, labelIds }),
       api.getRunning(),
+      api.listEntries({ ...before, labelIds }),
     ])
     // The running timer is in the list on the page when it matches the filters, so it is here too.
     const live = running && inFilter(running, { ...instants, labelIds }) ? running : null
@@ -66,6 +72,11 @@ export async function emailHistoryReport(
       timeZone: zone,
       locale: lang,
       now: Date.now(),
+      // The whole period before, so a report sent midweek says how last week ended.
+      previous: {
+        total: earlier.reduce((sum, entry) => sum + durationOf(entry), 0),
+        name: previousName(range),
+      },
     })
   } catch {
     await release()

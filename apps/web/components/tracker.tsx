@@ -1,18 +1,25 @@
 "use client"
 
 import { Button } from "@ui-sdk/react/button"
-import { useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { toast } from "@ui-sdk/react/toast"
 import type { ReportResult } from "@/app/report-action"
 import { inFilter, type Api, type Entry } from "@/lib/api"
 import { readableDescription } from "@/lib/description"
-import { keepRecentDays } from "@/lib/time"
-import { serializeHistoryQuery, type HistoryQuery } from "@/lib/history-query"
+import { defaultRange, periodOf, previousRange } from "@/lib/period"
+import {
+  dateKey,
+  keepRecentDays,
+  rangeToInstants,
+  rangeToInstantsIn,
+  type DayRange,
+} from "@/lib/time"
+import { filterKey, serializeHistoryQuery, type HistoryQuery } from "@/lib/history-query"
 import { EntryDialog, type EntryInput } from "./entry-dialog"
 import { CollapseAllToggle, EntryList, useDayCollapse } from "./entry-list"
-import { Filters } from "./filters"
+import { HistorySummary } from "./history-summary"
 import { MailIcon } from "./icons"
-import { Summary } from "./summary"
+import { PeriodPicker } from "./period-picker"
 import { TimerBar } from "./timer-bar"
 import { useNow } from "./use-now"
 import { RECENT_DAYS } from "./recent-days"
@@ -153,35 +160,94 @@ type HistoryViewProps = {
   onEmailReport?: EmailReport
 } & TrackerOptions
 
-function HistoryView({
+// Today's date in the page's zone, kept current past midnight. The server's, when it rendered the
+// page, so the first render matches its HTML; null on the server without one, until the browser
+// knows.
+function useToday(timeZone: string | undefined, fromServer: string | undefined) {
+  return useSyncExternalStore(
+    (onChange) => {
+      const interval = setInterval(onChange, 60_000)
+      return () => clearInterval(interval)
+    },
+    () => dateKey(new Date(), timeZone),
+    () => fromServer ?? null
+  )
+}
+
+const noLabels: string[] = []
+
+// The History page: a period, how much was tracked in it against the one before, by day and by
+// label, and its entries. Without dates in the URL it shows this week. Labels filter the list
+// and the totals, but the time by label always lists them all, so another can be picked.
+function HistoryView(props: HistoryViewProps) {
+  const timeZone = useTimeZone()
+  const today = useToday(timeZone, props.initial?.today)
+  if (today === null) return loading
+  return <HistoryPeriod {...props} today={today} />
+}
+
+function HistoryPeriod({
   api,
   query,
   onQueryChange,
   onEmailReport,
   initial,
   onWritesSettled,
-}: HistoryViewProps) {
-  const tracker = useTracker(api, query, { initial, onWritesSettled })
+  today,
+}: HistoryViewProps & { today: string }) {
+  const range = query.range ?? defaultRange(today)
+  const { labelIds } = query
+  const tracker = useTracker(api, { range, labelIds: noLabels }, { initial, onWritesSettled })
   const editing = useEntryEditing(tracker)
   const { labels, running, filter } = tracker
-  const filtered = query.range !== null || query.labelIds.length > 0
-  // The running timer joins the list when it matches the filters, and its time keeps counting.
+  const timeZone = useTimeZone()
+  const { from, to } = timeZone ? rangeToInstantsIn(range, timeZone) : rangeToInstants(range)
+  // The server read the previous period along with this one, so its entries fit when this did.
+  const seededPrevious =
+    initial?.filterKey === filterKey(from, to, []) ? initial.previous : undefined
+  const previous = usePreviousEntries(api, range, timeZone, seededPrevious)
+  // The running timer counts in the period it started in, and its time keeps counting.
   const live = running && inFilter(running, filter) ? running : null
-  const entries = tracker.entries && live ? [live, ...tracker.entries] : tracker.entries
+  const all = tracker.entries ? (live ? [live, ...tracker.entries] : tracker.entries) : null
+  const matches = (entry: Entry) =>
+    labelIds.length === 0 || entry.labelIds.some((id) => labelIds.includes(id))
+  const entries = all?.filter(matches) ?? null
   const now = useNow(live !== null)
   const collapse = useDayCollapse(entries)
-  const timeZone = useTimeZone()
+  const before = previousRange(range)
+  const previousFrom = (timeZone ? rangeToInstantsIn(before, timeZone) : rangeToInstants(before)).from
 
   // Set once this month's reports are used up, so the button says so instead of trying again.
   const [reportsUsedUp, setReportsUsedUp] = useState(false)
 
+  const setRange = (next: DayRange) => onQueryChange({ ...query, range: next })
+  const toggleLabel = (id: string) =>
+    onQueryChange({
+      ...query,
+      labelIds: labelIds.includes(id) ? labelIds.filter((other) => other !== id) : [...labelIds, id],
+    })
+
+  // A day pressed in the chart: open it in the list and go there.
+  function goToDay(day: string) {
+    collapse.setDay(day, true)
+    requestAnimationFrame(() => {
+      const trigger = document.querySelector<HTMLElement>(`[data-day="${day}"] .day-trigger`)
+      trigger?.scrollIntoView({ behavior: "smooth", block: "start" })
+      trigger?.focus({ preventScroll: true })
+    })
+  }
+
   // The button stays busy while it sends, and the toast says where it went, how many are left this
-  // month, or what failed.
+  // month, or what failed. The report covers the period on screen and its labels.
   async function emailReport() {
     if (!onEmailReport) return
     const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
     try {
-      const result = await onEmailReport(serializeHistoryQuery(query), zone, navigator.language)
+      const result = await onEmailReport(
+        serializeHistoryQuery({ range, labelIds }),
+        zone,
+        navigator.language
+      )
       if (result.ok) {
         toast.success(`Report sent to ${result.to}`, {
           description: result.left === null ? undefined : reportsLeftText(result.left),
@@ -196,12 +262,16 @@ function HistoryView({
     }
   }
 
+  const periodName = periodOf(range)
+  const empty = labelIds.length
+    ? "No entries with these labels in this period."
+    : `Nothing tracked ${periodName ? `this ${periodName}` : "in these days"}.`
+
   return (
     <>
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold">History</h1>
         <div className="flex items-center gap-2">
-          {entries?.length ? <CollapseAllToggle collapse={collapse} /> : null}
           {onEmailReport && entries?.length ? (
             // On phones only the icon shows, so the name is set to the same words as the text.
             <Button
@@ -218,36 +288,88 @@ function HistoryView({
           <Button onClick={editing.addEntry}>Add entry</Button>
         </div>
       </div>
-      <Filters
-        labels={labels}
-        range={query.range}
-        labelIds={query.labelIds}
-        onRangeChange={(range) => onQueryChange({ ...query, range })}
-        onLabelIdsChange={(labelIds) => onQueryChange({ ...query, labelIds })}
-      />
-      {entries === null ? (
+      <PeriodPicker range={range} today={today} onRangeChange={setRange} />
+      {all === null ? (
         loading
       ) : (
         <>
-          <Summary entries={entries} labels={labels} now={now} />
-          {entries.length > 0 ? (
-            <EntryList
-            entries={entries}
+          <HistorySummary
+            entries={all}
+            previous={previous}
             labels={labels}
-            {...editing.listProps}
+            range={range}
+            from={from}
+            previousFrom={previousFrom}
+            today={today}
+            timeZone={timeZone}
             now={now}
-            collapse={collapse}
+            labelIds={labelIds}
+            onToggleLabel={toggleLabel}
+            onClearLabels={() => onQueryChange({ ...query, labelIds: [] })}
+            onPickDay={goToDay}
+            onPickRange={setRange}
           />
-          ) : (
-            <p className="text-(--ui-muted-foreground)">
-              {filtered ? "No entries match these filters." : "Nothing tracked yet."}
-            </p>
-          )}
+          <section aria-labelledby="entries-heading" className="flex flex-col gap-4">
+            <div className="flex items-center justify-between">
+              <h2 id="entries-heading" className="text-base font-semibold">
+                Entries
+              </h2>
+              {entries?.length ? <CollapseAllToggle collapse={collapse} /> : null}
+            </div>
+            {entries && entries.length > 0 ? (
+              <EntryList
+                entries={entries}
+                labels={labels}
+                {...editing.listProps}
+                now={now}
+                collapse={collapse}
+              />
+            ) : (
+              <p className="text-(--ui-muted-foreground)">{empty}</p>
+            )}
+          </section>
         </>
       )}
       {editing.dialogs}
     </>
   )
+}
+
+// The previous period's entries, for the comparison: the server's to start with, when it read the
+// same period, then read again when the period changes or the page comes back into view.
+function usePreviousEntries(
+  api: Api,
+  range: DayRange,
+  timeZone: string | undefined,
+  seeded: Entry[] | undefined
+) {
+  const before = previousRange(range)
+  const { from, to } = timeZone ? rangeToInstantsIn(before, timeZone) : rangeToInstants(before)
+  const key = `${from}/${to}`
+  const [state, setState] = useState<{ key: string; entries: Entry[] } | null>(() =>
+    seeded ? { key, entries: seeded } : null
+  )
+  const startsSeeded = useRef(seeded !== undefined)
+  useEffect(() => {
+    let gone = false
+    const read = () =>
+      api.listEntries({ from, to, labelIds: [] }).then(
+        (entries) => {
+          if (!gone) setState({ key: `${from}/${to}`, entries })
+        },
+        () => {}
+      )
+    // The server's are fresh: they're read again only once the page comes back into view.
+    if (!startsSeeded.current) void read()
+    startsSeeded.current = false
+    const onVisible = () => document.visibilityState === "visible" && void read()
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      gone = true
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [api, from, to])
+  return state?.key === key ? state.entries : null
 }
 
 export { HistoryView, TimerView }

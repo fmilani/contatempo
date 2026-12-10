@@ -48,23 +48,14 @@ async function setup(
   return { ...fake, user }
 }
 
-// Types a date into the date filter's From or To, part by part, as digits in the locale's order.
-async function typeDate(user: ReturnType<typeof userEvent.setup>, name: "From date" | "To date", digits: string) {
-  const group = screen.getByRole("group", { name })
-  await user.click(within(group).getAllByRole("spinbutton")[0])
-  await user.keyboard(digits)
-}
+// The week the entries above are in, Monday to Sunday.
+const fixtureWeek: HistoryQuery = { range: ["2026-11-09", "2026-11-15"], labelIds: [] }
 
-// The date filter's From as it reads, like 11/10/2026.
-const dateText = (name: "From date" | "To date") =>
-  [...screen.getByRole("group", { name }).querySelectorAll("[data-slot=date-input-segment]")]
-    .map((part) => (part instanceof HTMLInputElement ? part.value : part.textContent))
-    .join("")
-
-// The history page, with its filters held in state like the URL would hold them.
+// The history page, with its filters held in state like the URL would hold them. It opens on the
+// entries' week; pass emptyHistoryQuery for the page's own default, this week.
 async function setupHistory(
   seed = { labels: [work, admin], entries },
-  initial: HistoryQuery = emptyHistoryQuery,
+  initial: HistoryQuery = fixtureWeek,
   onEmailReport?: EmailReport
 ) {
   const fake = createFakeApi(seed)
@@ -113,23 +104,27 @@ const optionNames = () => screen.queryAllByRole("option").map((option) => option
 const expectOptions = (names: string[]) => waitFor(() => expect(optionNames()).toEqual(names))
 
 const summary = () => within(screen.getByRole("region", { name: "Summary" }))
-const byLabelToggle = () => summary().getByRole("button", { name: "By label" })
-// The time by label starts collapsed to its bar.
-async function openByLabel(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(byLabelToggle())
-  await summary().findByRole("list", { name: "Time by label" })
-}
+// How many entries the list shows, the running one included.
+const listed = () => document.querySelectorAll(".entry-row").length
+// The time by label, as each line reads: name, time, share and change.
+const byLabelRows = () =>
+  within(summary().getByRole("list", { name: "Time by label" }))
+    .getAllByRole("listitem")
+    .map((item) => item.textContent)
+// The label line's button, which shows only that label's entries.
+const labelButton = (name: string) => summary().getByRole("button", { name: new RegExp(`^${name}`) })
+const total = () => summary().getByText((_, element) => element?.classList.contains("history-total") ?? false).textContent
 
 test("shows the total, the time by label and daily subtotals", async () => {
   const { user } = await setupHistory()
 
-  expect(summary().getByText("3h 15m")).toBeTruthy()
-  expect(summary().getByText("4 entries")).toBeTruthy()
-  await openByLabel(user)
-  const byLabel = within(summary().getByRole("list", { name: "Time by label" }))
-    .getAllByRole("listitem")
-    .map((item) => item.textContent)
-  expect(byLabel).toEqual(["Work2h 30m", "Admin1h 30m", "No label15m"])
+  expect(total()).toBe("3h 15m")
+  expect(listed()).toBe(4)
+  // Labels by time, then the time without one, each with its share of the total. Nothing was
+  // tracked the week before, so there's no change to show.
+  await waitFor(() => expect(summary().getByText("Nothing tracked last week")).toBeTruthy())
+  expect(byLabelRows()).toEqual(["Work2h 30m77%", "Admin1h 30m46%", "No label15m8%"])
+  void user
 
   const days = within(screen.getByRole("list", { name: "Entries by day" })).getAllByRole("listitem", { name: /2026/ })
   expect(days).toHaveLength(2)
@@ -226,60 +221,99 @@ test("a timer already running when the page opens doesn't take focus", async () 
   expect(document.activeElement).not.toBe(description)
 })
 
-test("filters by label, matching entries with any selected label", async () => {
+test("a label's line shows only its entries, and more lines add theirs", async () => {
   const { user } = await setupHistory()
 
-  await user.click(screen.getByRole("combobox", { name: "Filter labels" }))
-  await user.click(await screen.findByRole("option", { name: "Admin" }))
-
-  await waitFor(() => expect(summary().getByText("2 entries")).toBeTruthy())
+  await user.click(labelButton("Admin"))
+  expect(labelButton("Admin").getAttribute("aria-pressed")).toBe("true")
+  await waitFor(() => expect(listed()).toBe(2))
+  expect(total()).toBe("1h 30m")
   expect(screen.getByText("Invoices")).toBeTruthy()
   expect(screen.getByText("Planning")).toBeTruthy()
   expect(screen.queryByText("Write report")).toBeNull()
+  // Every label is still listed, with its time in the whole period, so another can be added.
+  expect(byLabelRows()).toEqual(["Work2h 30m77%", "Admin1h 30m46%", "No label15m8%"])
 
-  await user.click(await screen.findByRole("option", { name: "Work" }))
-  await waitFor(() => expect(summary().getByText("3 entries")).toBeTruthy())
+  await user.click(labelButton("Work"))
+  await waitFor(() => expect(listed()).toBe(3))
   expect(screen.queryByText("No description")).toBeNull()
+
+  await user.click(screen.getByRole("button", { name: "Show all" }))
+  await waitFor(() => expect(listed()).toBe(4))
 })
 
-test("filters by a date range that includes both days", async () => {
-  const { user } = await setupHistory()
-
-  await typeDate(user, "From date", "11102026")
-  await typeDate(user, "To date", "11102026")
-
-  await waitFor(() => expect(summary().getByText("2 entries")).toBeTruthy())
-  expect(summary().getByText("2h 00m")).toBeTruthy()
-  expect(screen.queryByText("Planning")).toBeNull()
-
-  await user.click(screen.getByRole("button", { name: "Clear dates" }))
-  await waitFor(() => expect(summary().getByText("4 entries")).toBeTruthy())
-})
-
-test("the dates show what goes in each part until typed, and an end before the start isn't used", async () => {
+test("Week, Month and Year show the period holding the one in view, and the arrows step through them", async () => {
   const { user, queries } = await setupHistory()
 
-  const from = within(screen.getByRole("group", { name: "From date" })).getAllByRole("spinbutton")
-  expect(from.map((part) => part.getAttribute("placeholder"))).toEqual(["mm", "dd", "yyyy"])
+  expect(screen.getByRole("heading", { name: "Nov 9 – 15" })).toBeTruthy()
+  expect(screen.getByRole("radio", { name: "Week" }).getAttribute("aria-checked")).toBe("true")
 
-  await typeDate(user, "From date", "11122026")
-  await typeDate(user, "To date", "11102026")
-  expect(screen.getByRole("group", { name: "To date" }).hasAttribute("data-invalid")).toBe(true)
-  expect(queries.some((query) => query.range !== null)).toBe(false)
-  expect(summary().getByText("4 entries")).toBeTruthy()
+  await user.click(screen.getByRole("button", { name: "Previous period" }))
+  expect(queries.at(-1)?.range).toEqual(["2026-11-02", "2026-11-08"])
+  await waitFor(() => expect(listed()).toBe(0))
+  expect(screen.getByText("Nothing tracked this week.")).toBeTruthy()
+
+  await user.click(screen.getByRole("button", { name: "Next period" }))
+  await waitFor(() => expect(listed()).toBe(4))
+
+  await user.click(screen.getByRole("radio", { name: "Month" }))
+  expect(queries.at(-1)?.range).toEqual(["2026-11-01", "2026-11-30"])
+  expect(screen.getByRole("heading", { name: "November 2026" })).toBeTruthy()
+  await user.click(screen.getByRole("radio", { name: "Year" }))
+  expect(queries.at(-1)?.range).toEqual(["2026-01-01", "2026-12-31"])
 })
 
-test("says when no entry matches the filters", async () => {
-  const { user } = await setupHistory({ labels: [work, admin], entries: [entries[0]] })
+test("without dates in its URL, the page shows this week, and can't step past it", async () => {
+  await setupHistory(undefined, emptyHistoryQuery)
 
-  await user.click(screen.getByRole("combobox", { name: "Filter labels" }))
-  await user.click(await screen.findByRole("option", { name: "Admin" }))
+  expect(screen.getByRole("radio", { name: "Week" }).getAttribute("aria-checked")).toBe("true")
+  expect(screen.getByRole("button", { name: "Next period" }).hasAttribute("disabled")).toBe(true)
+  expect(screen.getByText("Nothing tracked this week.")).toBeTruthy()
+})
 
-  expect(await screen.findByText("No entries match these filters.")).toBeTruthy()
+test("a bar per day shows its time, and pressing one opens that day in the list", async () => {
+  const { user } = await setupHistory()
+
+  const chart = summary().getByRole("list", { name: "Time by day" })
+  const bars = within(chart).getAllByRole("listitem")
+  expect(bars).toHaveLength(7)
+  expect(within(chart).getByRole("button", { name: "Tuesday, November 10: 2h 00m" })).toBeTruthy()
+  expect(within(chart).getByRole("img", { name: "Wednesday, November 11: nothing tracked" })).toBeTruthy()
+
+  await user.click(dayToggle(/November 10, 2026/))
+  expect(dayToggle(/November 10, 2026/).getAttribute("aria-expanded")).toBe("false")
+  await user.click(within(chart).getByRole("button", { name: "Tuesday, November 10: 2h 00m" }))
+  await waitFor(() => expect(dayToggle(/November 10, 2026/).getAttribute("aria-expanded")).toBe("true"))
+})
+
+test("the total and each label are compared with the period before", async () => {
+  const lastWeek = (entry: Entry, minutes: number): Entry => ({
+    ...entry,
+    id: `${entry.id}-before`,
+    startedAt: new Date(Date.parse(entry.startedAt) - 7 * 86_400_000).toISOString(),
+    endedAt: new Date(Date.parse(entry.startedAt) - 7 * 86_400_000 + minutes * 60_000).toISOString(),
+  })
+  await setupHistory({
+    labels: [work, admin],
+    entries: [...entries, lastWeek(entries[0], 60), lastWeek(entries[1], 120)],
+  })
+
+  // 3h 15m now against 3h before.
+  await waitFor(() => expect(summary().getByText("▲ 15m more than last week")).toBeTruthy())
+  expect(byLabelRows()).toEqual(["Work2h 30m77%+1h 30m", "Admin1h 30m46%−30m", "No label15m8%+15m"])
+})
+
+test("says when no entry in the period has the labels picked", async () => {
+  await setupHistory(
+    { labels: [work, admin], entries: [entries[0]] },
+    { ...fixtureWeek, labelIds: ["admin"] }
+  )
+
+  expect(await screen.findByText("No entries with these labels in this period.")).toBeTruthy()
 })
 
 test("adds a past entry by hand, one hour long by default", async () => {
-  const { user, entries: stored } = await setupHistory({ labels: [work], entries: [] })
+  const { user, entries: stored } = await setupHistory({ labels: [work], entries: [] }, emptyHistoryQuery)
 
   await user.click(screen.getByRole("button", { name: "Add entry" }))
   const dialog = within(await screen.findByRole("dialog", { name: "Add entry" }))
@@ -289,7 +323,7 @@ test("adds a past entry by hand, one hour long by default", async () => {
   expect(await screen.findByText("Workshop")).toBeTruthy()
   const [saved] = stored()
   expect(Date.parse(saved.endedAt!) - Date.parse(saved.startedAt)).toBe(3_600_000)
-  expect(summary().getByText("1 entry")).toBeTruthy()
+  expect(listed()).toBe(1)
 })
 
 test("an agent can find every control, start and stop a timer, and needs a person to delete", async () => {
@@ -406,7 +440,7 @@ test("start, typing, labels, stop and delete all show before the server answers"
 })
 
 test("a manual entry and a new label show at once, and save in order", async () => {
-  const { user, entries: stored, labels, hold } = await setupHistory({ labels: [], entries: [] })
+  const { user, entries: stored, labels, hold } = await setupHistory({ labels: [], entries: [] }, emptyHistoryQuery)
   const release = hold()
 
   await user.click(screen.getByRole("button", { name: "Add entry" }))
@@ -418,7 +452,7 @@ test("a manual entry and a new label show at once, and save in order", async () 
 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   expect(screen.getByRole("button", { name: /^Change description of Workshop #Client at/ })).toBeTruthy()
-  expect(summary().getByRole("img", { name: /Client/ })).toBeTruthy()
+  expect(labelButton("Client")).toBeTruthy()
   expect(stored()).toEqual([])
 
   release()
@@ -437,12 +471,12 @@ test("a change the server refuses is undone, with a message", async () => {
 
   expect(await screen.findByText("Network down")).toBeTruthy()
   expect(await screen.findByText("Invoices")).toBeTruthy()
-  expect(summary().getByText("4 entries")).toBeTruthy()
+  expect(listed()).toBe(4)
   expect(stored()).toHaveLength(4)
 })
 
 test("writes reach the server in the order they were made, even when one is slow", async () => {
-  const { user, entries: stored, labels, slowNextWrite } = await setupHistory({ labels: [], entries: [] })
+  const { user, entries: stored, labels, slowNextWrite } = await setupHistory({ labels: [], entries: [] }, emptyHistoryQuery)
 
   slowNextWrite()
   await user.click(screen.getByRole("button", { name: "Add entry" }))
@@ -467,7 +501,7 @@ test("a refresh that started before a change doesn't undo it on screen", async (
   release()
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(screen.queryByText("Invoices")).toBeNull()
-  expect(summary().getByText("3 entries")).toBeTruthy()
+  expect(listed()).toBe(3)
 })
 
 test("start and stop send the moment the button was pressed, not when the server gets them", async () => {
@@ -633,27 +667,25 @@ test("editing an entry within its day doesn't read Recent again", async () => {
   expect(recent().queryByText("Task 4")).toBeNull()
 })
 
-test("the history page opens with the filters from its URL", async () => {
+test("the history page opens with the period and labels from its URL", async () => {
   await setupHistory(undefined, { range: ["2026-11-10", "2026-11-10"], labelIds: ["admin"] })
 
-  await waitFor(() => expect(summary().getByText("1 entry")).toBeTruthy())
+  await waitFor(() => expect(listed()).toBe(1))
   expect(screen.getByText("Invoices")).toBeTruthy()
-  expect(dateText("From date")).toBe("11/10/2026")
-  expect(screen.getByRole("button", { name: "Remove Admin" })).toBeTruthy()
+  // A span that isn't a week, month or year checks none of them.
+  expect(screen.getByRole("heading", { name: "Nov 10" })).toBeTruthy()
+  expect(screen.getByRole("radio", { name: "Week" }).getAttribute("aria-checked")).toBe("false")
+  expect(labelButton("Admin").getAttribute("aria-pressed")).toBe("true")
 })
 
-test("changing a filter reports the new query, for the URL", async () => {
+test("changing the period or the labels reports the new query, for the URL", async () => {
   const { user, queries } = await setupHistory()
 
-  await user.click(screen.getByRole("combobox", { name: "Filter labels" }))
-  await user.click(await screen.findByRole("option", { name: "Admin" }))
-  expect(queries.at(-1)).toEqual({ range: null, labelIds: ["admin"] })
+  await user.click(labelButton("Admin"))
+  expect(queries.at(-1)).toEqual({ range: ["2026-11-09", "2026-11-15"], labelIds: ["admin"] })
 
-  await typeDate(user, "From date", "11102026")
-  await typeDate(user, "To date", "11122026")
-  await waitFor(() =>
-    expect(queries.at(-1)).toEqual({ range: ["2026-11-10", "2026-11-12"], labelIds: ["admin"] })
-  )
+  await user.click(screen.getByRole("radio", { name: "Month" }))
+  expect(queries.at(-1)).toEqual({ range: ["2026-11-01", "2026-11-30"], labelIds: ["admin"] })
 })
 
 // ui-sdk picks a sheet for "(max-width: 640px) and (pointer: coarse)", a phone.
@@ -728,25 +760,21 @@ test("history lists the running timer, and its time keeps counting in the row an
       startedAt: new Date(Date.parse(today) - 3 * 3_600_000).toISOString(),
       endedAt: new Date(Date.parse(today) - 2 * 3_600_000).toISOString(),
     }
-    await setupHistory({ labels: [work], entries: [finished, runningSince(10)] })
-    // Bun's fake timers hold setTimeout too, which user-event waits on between steps: it moves the
-    // fake clock itself instead.
-    await openByLabel(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }))
+    await setupHistory({ labels: [work], entries: [finished, runningSince(10)] }, emptyHistoryQuery)
 
     const row = screen.getByText("Live work").closest("[data-entry-id]") as HTMLElement
     expect(row.getAttribute("data-running")).toBe("")
     expect(row.textContent).toContain("now")
-    expect(summary().getByText("2 entries")).toBeTruthy()
-    expect(summary().getByText("1h 10m")).toBeTruthy()
-    const byLabel = () =>
-      within(summary().getByRole("list", { name: "Time by label" })).getAllByRole("listitem").map((item) => item.textContent)
+    expect(listed()).toBe(2)
+    expect(total()).toBe("1h 10m")
+    const byLabel = () => byLabelRows().map((row) => row?.replace(/\d+%.*$/, ""))
     expect(byLabel()).toEqual(["Work10m", "No label1h 00m"])
 
     await act(async () => {
       vi.advanceTimersByTime(5 * 60_000)
     })
     expect(within(row).getByText("15m")).toBeTruthy()
-    expect(summary().getByText("1h 15m")).toBeTruthy()
+    expect(total()).toBe("1h 15m")
     expect(byLabel()).toEqual(["Work15m", "No label1h 00m"])
     const day = row.closest("[data-day]") as HTMLElement
     expect(within(day).getAllByText("1h 15m").length).toBeGreaterThan(0)
@@ -756,7 +784,7 @@ test("history lists the running timer, and its time keeps counting in the row an
 })
 
 test("the running row can't be opened: there is no button to edit or delete it", async () => {
-  await setupHistory({ labels: [work], entries: [runningSince(10)] })
+  await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
 
   expect(screen.getByText("Live work")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /^Edit Live work/ })).toBeNull()
@@ -765,7 +793,7 @@ test("the running row can't be opened: there is no button to edit or delete it",
 test("the running timer is left out when it doesn't match the filters", async () => {
   await setupHistory({ labels: [work, admin], entries: [entries[1], runningSince(10)] }, { range: null, labelIds: ["admin"] })
 
-  await waitFor(() => expect(summary().getByText("1 entry")).toBeTruthy())
+  await waitFor(() => expect(listed()).toBe(0))
   expect(screen.queryByText("Live work")).toBeNull()
 })
 
@@ -843,8 +871,8 @@ test("a day collapses and expands from its header, hiding its entries but keepin
   expect(within(day).getByText("2h 00m")).toBeTruthy()
   // The other day is untouched.
   expect(screen.getByText("Planning")).toBeTruthy()
-  // Summary totals still count the hidden entries.
-  expect(summary().getByText("4 entries")).toBeTruthy()
+  // The summary still counts the hidden entries.
+  expect(total()).toBe("3h 15m")
 
   await user.click(toggle)
   expect(toggle.getAttribute("aria-expanded")).toBe("true")
@@ -902,7 +930,7 @@ test("the shortcut is announced on the list", async () => {
 test("typing a C in a field doesn't collapse anything", async () => {
   const { user } = await setupHistory()
 
-  await user.click(screen.getByRole("combobox", { name: "Filter labels" }))
+  await user.click(descriptionOf("Invoices"))
   await user.keyboard("c")
   await user.keyboard("{Escape}")
 
@@ -1059,7 +1087,7 @@ test("an end before the start isn't saved: the input stays open, marked invalid"
 })
 
 test("the running row's times aren't editable", async () => {
-  await setupHistory({ labels: [work], entries: [runningSince(10)] })
+  await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
 
   expect(screen.getByText("Live work")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /^Change (start|end) time of Live work/ })).toBeNull()
@@ -1335,7 +1363,7 @@ test("an unchanged description isn't saved again", async () => {
 })
 
 test("the running row's description isn't editable in the list", async () => {
-  await setupHistory({ labels: [work], entries: [runningSince(10)] })
+  await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
 
   expect(screen.getByText("Live work")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /^Change description of Live work/ })).toBeNull()
@@ -1516,7 +1544,7 @@ test("the trash deletes an entry at once, and Undo puts it back as it was", asyn
   await deleteRow(user, "Invoices")
   await waitFor(() => expect(stored().map((entry) => entry.id)).toEqual(["e1", "e3", "e4"]))
   expect(screen.queryByText("Invoices")).toBeNull()
-  expect(summary().getByText("3 entries")).toBeTruthy()
+  expect(listed()).toBe(3)
 
   await waitFor(() => expect(screen.getAllByText("Deleted “Invoices”").length).toBeGreaterThan(0))
   // The toast region lists each toast once on screen and once for screen readers: either works.
@@ -1524,7 +1552,7 @@ test("the trash deletes an entry at once, and Undo puts it back as it was", asyn
 
   await waitFor(() => expect(byId(stored(), "e2")).toEqual(entries[1]))
   expect(await screen.findByText("Invoices")).toBeTruthy()
-  expect(summary().getByText("4 entries")).toBeTruthy()
+  expect(listed()).toBe(4)
 })
 
 // Swipes a row toward the start with a finger, the way a phone sends it.
@@ -1638,7 +1666,7 @@ test("there's no Email report without entries", async () => {
 })
 
 test("the running row has no trash", async () => {
-  await setupHistory({ labels: [work], entries: [runningSince(10)] })
+  await setupHistory({ labels: [work], entries: [runningSince(10)] }, emptyHistoryQuery)
   expect(screen.getByText("Live work")).toBeTruthy()
   expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull()
 })
@@ -1797,15 +1825,18 @@ test("History starts with the server's data, and reads only the running timer it
   const listLabels = vi.spyOn(fake.api, "listLabels")
   const getRunning = vi.spyOn(fake.api, "getRunning")
   const finished = entries.filter((entry) => entry.endedAt !== null)
-  const initial = { filterKey: filterKey(undefined, undefined, []), labels: [work, admin], entries: finished }
+  const week = fixtureWeek.range!
+  const { rangeToInstants } = await import("@/lib/time")
+  const { from, to } = rangeToInstants(week)
+  const initial = { filterKey: filterKey(from, to, []), labels: [work, admin], entries: finished, previous: [] }
 
-  render(<HistoryView api={fake.api} query={emptyHistoryQuery} onQueryChange={() => {}} initial={initial} />)
+  render(<HistoryView api={fake.api} query={fixtureWeek} onQueryChange={() => {}} initial={initial} />)
 
   // On the first render, before any request answers.
   expect(screen.queryByText("Loading entries…")).toBeNull()
   expect(screen.getByText("Invoices")).toBeTruthy()
-  await waitFor(() => expect(screen.getByText("Live work")).toBeTruthy())
-  expect(getRunning).toHaveBeenCalledTimes(1)
+  // The running timer is read fresh, and shows when it's in the period.
+  await waitFor(() => expect(getRunning).toHaveBeenCalledTimes(1))
   expect(listEntries).not.toHaveBeenCalled()
   expect(listLabels).not.toHaveBeenCalled()
 })
@@ -1830,7 +1861,7 @@ test("once a run of writes reaches the server, the page says so, to clear cached
   const user = userEvent.setup()
   render(
     <>
-      <HistoryView api={fake.api} query={emptyHistoryQuery} onQueryChange={() => {}} onWritesSettled={settled} />
+      <HistoryView api={fake.api} query={fixtureWeek} onQueryChange={() => {}} onWritesSettled={settled} />
       <OverlayHost />
     </>
   )

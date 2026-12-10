@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { expect, test } from "bun:test"
 import { EntryList } from "@/components/entry-list"
-import { Summary } from "@/components/summary"
+import { HistorySummary } from "@/components/history-summary"
 import type { Entry, Label } from "@/lib/api"
 
 // The totals end a running entry's time at the `now` they're given, not at the real clock, so they
@@ -11,12 +11,35 @@ const work: Label = { id: "work", name: "Work", color: "#2563eb" }
 const start = Date.parse("2026-11-22T09:00:00Z")
 const running: Entry = { id: "r", description: "Live", labelIds: ["work"], startedAt: new Date(start).toISOString(), endedAt: null }
 
+// The History summary for the week of `start`, with `entries` in it and nothing the week before.
+function renderSummary(entries: Entry[], labels: Label[], now: number) {
+  return render(
+    <HistorySummary
+      entries={entries}
+      previous={[]}
+      labels={labels}
+      range={["2026-11-16", "2026-11-22"]}
+      from="2026-11-16T00:00:00.000Z"
+      previousFrom="2026-11-09T00:00:00.000Z"
+      today="2026-11-22"
+      timeZone="UTC"
+      now={now}
+      labelIds={[]}
+      onToggleLabel={() => {}}
+      onClearLabels={() => {}}
+      onPickDay={() => {}}
+      onPickRange={() => {}}
+    />
+  )
+}
+
 test("the summary totals end a running entry at the given time", () => {
-  render(<Summary entries={[running]} labels={[work]} now={start + 25 * 60_000} />)
+  renderSummary([running], [work], start + 25 * 60_000)
   const summary = within(screen.getByRole("region", { name: "Summary" }))
-  // The total, and the label's part of the bar.
-  expect(summary.getByText("25m")).toBeTruthy()
-  expect(summary.getByRole("img", { name: "Time by label: Work 25m" })).toBeTruthy()
+  // The total, the label's line, and the day's bar.
+  expect(summary.getAllByText("25m").length).toBeGreaterThan(0)
+  expect(summary.getByRole("button", { name: /^Work/ }).textContent).toContain("25m")
+  expect(summary.getByRole("button", { name: "Sunday, November 22: 25m" })).toBeTruthy()
 })
 
 test("the list row and its day subtotal end a running entry at the given time", () => {
@@ -83,8 +106,7 @@ test("a day's header shows its labels as dots only while collapsed, most time fi
   expect(dots()).toEqual([])
 })
 
-test("the time by label starts collapsed to a bar sized and colored by label, and opens to the list", async () => {
-  const user = userEvent.setup()
+test("each day's bar is split by label, an entry with several labels sharing its time between them", () => {
   const admin: Label = { id: "admin", name: "Admin", color: "#16a34a" }
   const entry = (id: string, labelIds: string[], minutes: number): Entry => ({
     id,
@@ -93,49 +115,34 @@ test("the time by label starts collapsed to a bar sized and colored by label, an
     startedAt: new Date(start).toISOString(),
     endedAt: new Date(start + minutes * 60_000).toISOString(),
   })
-  render(
-    <Summary
-      entries={[entry("a", ["work"], 90), entry("b", ["admin"], 30), entry("c", [], 15)]}
-      labels={[work, admin]}
-    />
-  )
+  renderSummary([entry("a", ["work"], 90), entry("b", ["work", "admin"], 60), entry("c", [], 15)], [work, admin], start + 3 * 3_600_000)
   const summary = within(screen.getByRole("region", { name: "Summary" }))
 
-  const toggle = summary.getByRole("button", { name: "By label" })
-  expect(toggle.getAttribute("aria-expanded")).toBe("false")
-  expect(summary.queryByRole("list", { name: "Time by label" })).toBeNull()
-
-  // One part per label, biggest first, then the time without one: as wide as their time, in their color.
-  const bar = summary.getByRole("img", { name: "Time by label: Work 1h 30m, Admin 30m, No label 15m" })
-  const parts = [...bar.children] as HTMLElement[]
-  expect(parts.map((part) => part.style.flexGrow)).toEqual([String(90 * 60_000), String(30 * 60_000), String(15 * 60_000)])
+  const bar = summary.getByRole("button", { name: "Sunday, November 22: 2h 45m" })
+  const parts = [...bar.querySelectorAll<HTMLElement>(".history-bar-part")]
+  // Labels by time, then the time without one; the shared hour is half each.
+  expect(parts.map((part) => part.style.flexGrow)).toEqual([String(120 * 60_000), String(30 * 60_000), String(15 * 60_000)])
   expect(parts.map((part) => part.style.backgroundColor)).toEqual(["rgb(37, 99, 235)", "rgb(22, 163, 74)", ""])
-
-  await user.click(toggle)
-  expect(toggle.getAttribute("aria-expanded")).toBe("true")
-  const items = within(await summary.findByRole("list", { name: "Time by label" }))
-    .getAllByRole("listitem")
-    .map((item) => item.textContent)
-  expect(items).toEqual(["Work1h 30m", "Admin30m", "No label15m"])
-  // The bar stays while the list is open.
-  expect(summary.getByRole("img", { name: /^Time by label/ })).toBeTruthy()
+  // The list counts the shared hour toward each, and says so.
+  expect(summary.getByRole("button", { name: /^Work/ }).textContent).toContain("2h 30m")
+  expect(summary.getByRole("button", { name: /^Admin/ }).textContent).toContain("1h 00m")
+  expect(summary.getByText(/counts toward each of them/)).toBeTruthy()
 })
 
-test("without any time, the summary has no bar and nothing to expand", () => {
-  render(<Summary entries={[]} labels={[work]} />)
+test("without any time, the summary has no chart and no labels", () => {
+  renderSummary([], [work], start)
   const summary = within(screen.getByRole("region", { name: "Summary" }))
-  expect(summary.getByText("0 entries")).toBeTruthy()
-  expect(summary.queryByRole("button", { name: "By label" })).toBeNull()
-  expect(summary.queryByRole("img")).toBeNull()
+  expect(summary.getByText("0s")).toBeTruthy()
+  expect(summary.queryByRole("list")).toBeNull()
 })
 
-test("with no labelled time, the summary has no bar and nothing to expand", () => {
+test("with no labelled time, there's no time by label, only the total and the chart", () => {
   const unlabeled: Entry = { ...running, id: "u", labelIds: [], endedAt: new Date(start + 30 * 60_000).toISOString() }
-  render(<Summary entries={[unlabeled]} labels={[work]} />)
+  renderSummary([unlabeled], [work], start + 60 * 60_000)
   const summary = within(screen.getByRole("region", { name: "Summary" }))
-  expect(summary.getByText("30m")).toBeTruthy()
-  expect(summary.queryByRole("button", { name: "By label" })).toBeNull()
-  expect(summary.queryByRole("img")).toBeNull()
+  expect(summary.getAllByText("30m").length).toBeGreaterThan(0)
+  expect(summary.queryByRole("list", { name: "Time by label" })).toBeNull()
+  expect(summary.getByRole("list", { name: "Time by day" })).toBeTruthy()
 })
 
 test("a collapsed day names its top label, shows a few more as dots, and counts the rest", async () => {

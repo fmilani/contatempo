@@ -44,139 +44,6 @@ body {
   border-radius: calc(var(--ui-radius) * 1.5);
 }
 
-/* The date range filter: one box with the calendar button, both dates and Clear, matching the
-   label filter beside it. The dates are as wide as their text, so the arrow sits evenly between
-   them, and Clear goes to the end. The date boxes inside lose their own borders; the outer box
-   shows focus and a date that can't be used instead. */
-.date-range {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: calc(var(--ui-spacing) * 8);
-  padding-inline: 0.25rem 0.25rem;
-  border: 1px solid var(--ui-input);
-  border-radius: var(--ui-radius);
-  background: var(--ui-background);
-  font-size: var(--ui-font-size);
-
-  &:focus-within {
-    border-color: var(--ui-ring-border);
-    outline: 3px solid var(--ui-ring);
-  }
-
-  &:has([data-slot="date-input"][data-invalid]) {
-    border-color: var(--ui-destructive);
-  }
-
-  & [data-slot="date-input"] {
-    flex-shrink: 0;
-    align-self: center;
-    height: 1.75rem;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    outline: none;
-    box-shadow: none;
-
-    &[data-invalid] {
-      color: var(--ui-destructive);
-    }
-  }
-
-  /* Each part is as wide as what it shows, the placeholder or the typed number, so the slashes
-     sit evenly whatever's in them. Browsers that can't size a field to its text get widths that
-     fit either. */
-  & [data-slot="date-input-segment"] {
-    &[data-type="literal"] {
-      padding-inline: 0.125rem;
-    }
-
-    &:is([data-type="month"], [data-type="day"]) {
-      width: calc(2.6ch + 4px);
-    }
-
-    &[data-type="year"] {
-      width: calc(4.4ch + 4px);
-    }
-
-    @supports (field-sizing: content) {
-      &:not([data-type="literal"]) {
-        field-sizing: content;
-        width: auto;
-        min-width: 0;
-      }
-    }
-  }
-
-  & [data-slot="date-picker-clear"] {
-    margin-inline-start: auto;
-  }
-}
-
-.date-range-to {
-  flex-shrink: 0;
-  color: var(--ui-muted-foreground);
-}
-
-.label-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem;
-  min-height: calc(var(--ui-spacing) * 8);
-  padding: 0.1875rem 0.375rem;
-  border: 1px solid var(--ui-input);
-  border-radius: var(--ui-radius);
-  background: var(--ui-background);
-  font-size: var(--ui-font-size);
-
-  &:focus-within {
-    border-color: var(--ui-ring-border);
-    outline: 3px solid var(--ui-ring);
-  }
-
-  & [data-slot="combobox-input"] {
-    flex: 1;
-    min-width: 6rem;
-    height: 1.5rem;
-    padding: 0 0.25rem;
-    border: 0;
-    background: transparent;
-    outline: none;
-    box-shadow: none;
-  }
-}
-
-.label-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  height: 1.5rem;
-  padding-inline: 0.5rem 0.125rem;
-  border-radius: calc(var(--ui-radius) * 0.75);
-  background: var(--ui-muted);
-}
-
-.label-chip-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  border-radius: calc(var(--ui-radius) / 2);
-  color: var(--ui-muted-foreground);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--ui-foreground);
-  }
-
-  & svg {
-    width: 0.75rem;
-    height: 0.75rem;
-  }
-}
-
 .label-create {
   display: flex;
   align-items: center;
@@ -1146,81 +1013,6 @@ a[data-slot="button"] {
   }
 }
 
-/* The summary: the totals, with the By label toggle on their right, then a bar split by label,
-   then the list of labels when open. */
-.summary-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
-.summary-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  height: 1.75rem;
-  min-height: 0;
-  margin-inline-end: -0.375rem;
-  padding: 0 0.25rem 0 0.5rem;
-  border-radius: var(--ui-radius);
-  color: var(--ui-muted-foreground);
-  font-size: 0.875rem;
-  font-weight: 400;
-
-  &:hover {
-    background: var(--ui-muted);
-    color: var(--ui-foreground);
-  }
-
-  & svg {
-    width: 1rem;
-    height: 1rem;
-    transition: rotate 150ms ease;
-  }
-
-  &[data-closed] svg {
-    rotate: -90deg;
-  }
-}
-
-.label-bar {
-  display: flex;
-  gap: 2px;
-  height: 0.5rem;
-  margin-top: 0.75rem;
-  overflow: hidden;
-  border-radius: 9999px;
-}
-
-/* Every part stays visible, however small its share. */
-.label-bar-part {
-  flex-basis: 0;
-  min-width: 3px;
-
-  &[data-unlabeled] {
-    background: var(--ui-muted-foreground);
-    opacity: 0.35;
-  }
-}
-
-.summary-panel {
-  height: var(--collapsible-panel-height);
-  overflow: hidden;
-  transition: height 200ms ease-out;
-
-  &:is([data-starting-style], [data-ending-style]) {
-    height: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .summary-panel,
-  .summary-trigger svg {
-    transition: none;
-  }
-}
-
 /* Days as points on a vertical line: the marker and line in the first column, the day's
    name and total on its first row, and its entries below. */
 .day-timeline {
@@ -1441,4 +1233,345 @@ a[data-slot="button"] {
   .day-name-short {
     display: inline;
   }
+}
+
+/* History: the period, picked as Week, Month or Year and stepped with the arrows, or any span of
+   days from the calendar. */
+.period-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  & .period-kind {
+    display: flex;
+    border-radius: 9999px;
+
+    & [data-slot="segmented-control-item"],
+    & [data-slot="segmented-control-indicator"] {
+      border-radius: 9999px;
+    }
+
+    & [data-slot="segmented-control-indicator"] {
+      transition: left 180ms ease-out, width 180ms ease-out;
+    }
+  }
+}
+
+/* Wide screens: Week, Month and Year on the left, the period and its arrows on the right. */
+@media (min-width: 40rem) {
+  .period-picker {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+
+    & .period-kind {
+      width: 18rem;
+    }
+
+    & .period-step {
+      width: 20rem;
+    }
+  }
+}
+
+.period-step {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+
+  /* The calendar's own box is only its button, at the end. */
+  & [data-slot="date-picker"] {
+    flex: none;
+    width: auto;
+  }
+}
+
+.period-title {
+  flex: 1;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.period-arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: var(--ui-muted);
+    color: var(--ui-foreground);
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-ring-border);
+    outline-offset: 0;
+  }
+}
+
+/* The period's total and how it compares, a bar per day split by label, and the time by label. */
+.history-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.history-totals {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.history-caption {
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.history-caption-aside {
+  opacity: 0.8;
+}
+
+.history-total {
+  font-size: 2.25rem;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-change,
+.history-days {
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-days {
+  text-align: end;
+}
+
+.history-chart {
+  display: flex;
+  gap: 0.375rem;
+  height: 8rem;
+  padding: 0;
+  list-style: none;
+
+  &[data-count="7"] {
+    gap: 0.625rem;
+  }
+
+  /* A month of days is narrow bars, with only some days numbered. */
+  &:not([data-count="7"], [data-count="12"]) {
+    gap: 2px;
+  }
+}
+
+.history-chart-item {
+  flex: 1;
+  min-width: 0;
+
+  &[data-future] .history-bar-caption {
+    opacity: 0.4;
+  }
+
+  &[data-today] .history-bar-caption {
+    color: var(--ui-foreground);
+    font-weight: 600;
+  }
+}
+
+.history-bar-button {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  gap: 0.25rem;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+  font: inherit;
+
+  &:is(button) {
+    cursor: pointer;
+  }
+
+  &:is(button):hover .history-bar {
+    opacity: 0.85;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-ring-border);
+    outline-offset: 2px;
+  }
+}
+
+/* The bar grows up from the captions; an empty day keeps a sliver of track. */
+.history-bar {
+  display: flex;
+  flex-direction: column-reverse;
+  min-height: 3px;
+  overflow: hidden;
+  border-radius: 0.375rem;
+  background: var(--ui-muted);
+}
+
+.history-bar-part {
+  flex-basis: 0;
+  min-height: 2px;
+
+  &[data-unlabeled] {
+    background: color-mix(in oklab, var(--ui-muted-foreground) 40%, transparent);
+  }
+}
+
+.history-bar-caption {
+  height: 1rem;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.history-labels {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: calc(var(--ui-radius) * 1.5);
+}
+
+.history-labels-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 0.25rem 0.25rem;
+}
+
+.history-clear {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ui-foreground);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.history-label-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  list-style: none;
+}
+
+/* A label's line: name, time and share, then its bar with last period's under it, and the change. */
+.history-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 4.5rem;
+  grid-template-rows: auto auto;
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.375rem 0.25rem;
+  border: 0;
+  border-radius: var(--ui-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ui-font-size);
+  text-align: start;
+
+  &:is(button) {
+    cursor: pointer;
+
+    &:hover {
+      background: var(--ui-muted);
+    }
+  }
+
+  &[aria-pressed="true"] {
+    background: var(--ui-muted);
+    box-shadow: inset 0 0 0 1px var(--ui-border);
+  }
+
+  &[data-dimmed] {
+    opacity: 0.5;
+  }
+
+  &[data-unlabeled] {
+    color: var(--ui-muted-foreground);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ui-ring-border);
+    outline-offset: 0;
+  }
+}
+
+.history-label-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.history-label-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.history-label-share,
+.history-label-change {
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-label-bars {
+  grid-column: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.history-label-bar {
+  display: block;
+  height: 0.375rem;
+  min-width: 2px;
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--ui-muted-foreground) 45%, transparent);
+
+  &[data-previous] {
+    height: 0.25rem;
+    opacity: 0.3;
+  }
+}
+
+.history-note {
+  padding: 0.25rem 0.25rem 0;
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
 }

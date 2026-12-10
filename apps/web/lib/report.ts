@@ -22,6 +22,9 @@ export type ReportInput = {
   timeZone: string
   locale: string
   now: number
+  // The time tracked in the period before, with the same labels, and what it's called, like
+  // "last week", for a line comparing the two. Left out, there's no comparison.
+  previous?: { total: number; name: string }
 }
 
 // Past this many rows the email lists no more, so it stays under what mail apps show in full
@@ -52,7 +55,15 @@ export function reportPeriod(range: DayRange | null, locale: string) {
   return range[0] === range[1] ? format.format(from) : format.formatRange(from, to)
 }
 
-export function buildReport({ entries, labels, range, labelIds, timeZone, locale, now }: ReportInput) {
+// "▲ 3h 10m more than last week", like the page says it.
+export function comparison(total: number, previous: { total: number; name: string }) {
+  const diff = total - previous.total
+  if (previous.total === 0) return total === 0 ? null : `Nothing tracked ${previous.name}`
+  if (Math.abs(diff) < 60_000) return `Same as ${previous.name}`
+  return `${diff > 0 ? "▲" : "▼"} ${formatDuration(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${previous.name}`
+}
+
+export function buildReport({ entries, labels, range, labelIds, timeZone, locale, now, previous }: ReportInput) {
   const byId = new Map(labels.map((label) => [label.id, label]))
   const format = formats(locale, timeZone)
   const period = reportPeriod(range, locale)
@@ -93,6 +104,7 @@ export function buildReport({ entries, labels, range, labelIds, timeZone, locale
       entry.endedAt ? format.time.format(new Date(entry.endedAt)) : "now"
     }`
   const count = `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`
+  const compared = previous ? comparison(total, previous) : null
   const subject = `Your contatempo report: ${period}`
 
   // Plain text, for mail apps that don't show HTML.
@@ -101,6 +113,7 @@ export function buildReport({ entries, labels, range, labelIds, timeZone, locale
     filterNames.length > 0 ? `Labels: ${filterNames.join(", ")}` : null,
     "",
     `Total tracked: ${formatDuration(total)} (${count})`,
+    compared,
     // Time by label only says something once some of it is labelled; all "No label" would just
     // repeat the total.
     ...(perLabel.length > 0
@@ -168,7 +181,7 @@ export function buildReport({ entries, labels, range, labelIds, timeZone, locale
 ${filterNames.length > 0 ? `<p style="margin:4px 0 0;${muted}">Labels: ${escapeHtml(filterNames.join(", "))}</p>` : ""}
 <p style="margin:20px 0 0;${muted}">Total tracked</p>
 <p style="margin:0;font-size:28px;font-weight:600">${formatDuration(total)}</p>
-<p style="margin:0;${muted}">${count}</p>
+<p style="margin:0;${muted}">${count}${compared ? ` · ${escapeHtml(compared)}` : ""}</p>
 ${bar}
 ${
   labelRows.length

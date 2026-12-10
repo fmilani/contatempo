@@ -65,23 +65,6 @@ export function rangeToInstants([from, to]: DayRange) {
   }
 }
 
-export function rangePresets(now: Date): { label: string; value: DayRange }[] {
-  const today = dateKey(now)
-  const weekStart = addDays(today, -((now.getDay() + 6) % 7))
-  const monthStart = dateKey(new Date(now.getFullYear(), now.getMonth(), 1))
-  const presets: { label: string; value: DayRange }[] = [
-    { label: "Today", value: [today, today] },
-    { label: "This week", value: [weekStart, today] },
-    { label: "Last 7 days", value: [addDays(today, -6), today] },
-    { label: "This month", value: [monthStart, today] },
-  ]
-  // Two presets can cover the same days, like "This week" and "Last 7 days" on a Sunday.
-  return presets.filter(
-    (preset, index) =>
-      presets.findIndex((other) => other.value.join() === preset.value.join()) === index
-  )
-}
-
 export function toLocalInput(iso: string) {
   const date = new Date(iso)
   return `${dateKey(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}`

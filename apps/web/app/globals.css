@@ -656,20 +656,22 @@ a[data-slot="button"] {
 }
 
 /* A list row: the times, the description, a trash button and the duration. The duration comes
-   last, so it lines up with the day's total above. The times and the description are buttons
-   that turn into inputs in place, each in its own cell. */
+   last, so it lines up with the day's total above, and is as wide as its text, so the trash sits
+   right beside it. The times and the description are buttons that turn into inputs in place,
+   each in its own cell; the description's fills the space up to the trash, so all of it edits. */
 .entry-row {
   --row-pad-block: 0.625rem;
   --row-pad-inline: 0.5rem;
   display: grid;
-  grid-template-columns: 9.5rem minmax(0, 1fr) 1.75rem 4rem;
-  column-gap: 1rem;
+  grid-template-columns: 9.5rem minmax(0, 1fr) auto auto;
+  column-gap: 0.5rem;
   align-items: baseline;
   padding: var(--row-pad-block) var(--row-pad-inline);
 
   & > .entry-times {
     grid-column: 1;
     grid-row: 1;
+    margin-inline-end: 0.5rem;
   }
 
   & > :is(.entry-main, .entry-desc, .entry-desc-edit) {
@@ -784,7 +786,7 @@ a[data-slot="button"] {
    wrap as lines instead of becoming flex items. */
 .entry-desc {
   display: block;
-  justify-self: start;
+  justify-self: stretch;
   max-width: 100%;
   height: auto;
   user-select: text;
@@ -995,13 +997,13 @@ a[data-slot="button"] {
   .entry-row {
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-rows: auto auto;
-    column-gap: 0.75rem;
     row-gap: 0.375rem;
 
     & > .entry-times {
       grid-column: 1;
       grid-row: 1;
       min-width: 0;
+      margin-inline-end: 0;
     }
 
     & > :is(.entry-main, .entry-desc, .entry-desc-edit) {
@@ -1026,7 +1028,7 @@ a[data-slot="button"] {
    Delete is hidden from them. */
 @media (hover: none) and (pointer: coarse) {
   .entry-row {
-    grid-template-columns: 9.5rem minmax(0, 1fr) 4rem;
+    grid-template-columns: 9.5rem minmax(0, 1fr) auto;
 
     & > .entry-duration {
       grid-column: 3;

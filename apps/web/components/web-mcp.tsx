@@ -13,8 +13,8 @@ let pageAgent: ReturnType<typeof createAgent> | null = null
 
 // What a browser's built-in agent can use, through WebMCP, in a browser that has it, like
 // ChatGPT's: ui-sdk's page tools (snapshot, query and act), which work the screen as a person
-// would, and two of contatempo's own that read the data: the running timer, and a summary of
-// any days. Anything marked as needing a person, like deleting an entry, asks first, in a dialog.
+// would, and contatempo's own: the running timer, a summary of any days, and starting and
+// stopping the timer. Anything marked as needing a person, like deleting an entry, asks first.
 // Elsewhere it does nothing.
 function WebMcp({ api, store }: { api: Api; store: TrackerStore }) {
   useEffect(() => {
@@ -37,6 +37,10 @@ function WebMcp({ api, store }: { api: Api; store: TrackerStore }) {
       running: () => store.get().running,
       labels: () => store.get().labels,
       timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+      known: () => store.get().known,
+      start: (details) => store.start(undefined, details),
+      stop: () => store.stop(),
+      createLabel: (name) => store.createLabel(name),
     })
     return () => {
       unregisterPage()

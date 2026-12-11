@@ -23,12 +23,11 @@ import {
 } from "@ui-sdk/react/trigger-menu"
 import { useEffect, useState, type FocusEvent, type KeyboardEvent, type Ref } from "react"
 import type { Label } from "@/lib/api"
-import { descriptionParts, labelToken } from "@/lib/description"
+import { DESCRIPTION_LIMIT, descriptionParts, labelToken } from "@/lib/description"
 import { PlusIcon, XIcon } from "./icons"
 import { LabelDot } from "./label-picker"
 
-// The database keeps descriptions to 500 characters, each label taking about 45 of them.
-export const DESCRIPTION_LIMIT = 500
+export { DESCRIPTION_LIMIT } from "@/lib/description"
 
 const CREATE = "create:"
 

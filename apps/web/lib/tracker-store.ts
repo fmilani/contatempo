@@ -219,22 +219,29 @@ export function createTrackerStore(initialApi?: Api) {
     },
 
     // `at` is when to start from, now unless given, like the moment the home page's play button
-    // was pressed. A timer already running stops there.
-    start(at?: string) {
+    // was pressed. A timer already running stops there. `details` starts it already described,
+    // as an assistant's start_timer does; its labels must exist, like ones createLabel returned.
+    start(at?: string, details?: { description: string; labelIds: string[] }) {
       const now = at ?? new Date().toISOString()
       const id = crypto.randomUUID()
       const was = state.running
+      const description = details?.description ?? ""
+      const labelIds = details?.labelIds ?? []
       mutate(
         {
           timer: (current) => ({
             ...current,
-            running: { id, description: "", labelIds: [], startedAt: now, endedAt: null },
+            running: { id, description, labelIds, startedAt: now, endedAt: null },
           }),
           entries: was ? ended(was, now) : undefined,
         },
-        (api) => api.startTimer(id, now),
+        async (api) => {
+          await api.startTimer(id, now)
+          if (description || labelIds.length > 0) await api.setEntryDetails(id, description, labelIds)
+        },
         true
       )
+      return id
     },
 
     stop() {

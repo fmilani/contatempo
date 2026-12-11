@@ -109,8 +109,10 @@ test("the tools register with the browser's agent as read-only, and unregister",
   try {
     const fake = createFakeApi({ labels: [], entries: [] })
     const unregister = registerAppTools({ api: fake.api, running: () => null, labels: () => [], timeZone: () => "UTC" })
-    expect(registered.map((tool) => tool.name)).toEqual(["get_running_timer", "get_time_summary"])
-    expect(registered.every((tool) => tool.annotations?.readOnlyHint && tool.annotations?.untrustedContentHint)).toBe(true)
+    expect(registered.map((tool) => tool.name)).toEqual(["get_running_timer", "get_time_summary", "start_timer", "stop_timer"])
+    // Only the two that read are read-only; all four carry the user's text.
+    expect(registered.map((tool) => tool.annotations?.readOnlyHint)).toEqual([true, true, false, false])
+    expect(registered.every((tool) => tool.annotations?.untrustedContentHint)).toBe(true)
     unregister()
     expect(registered.every((tool) => tool.signal?.aborted)).toBe(true)
   } finally {
@@ -122,4 +124,95 @@ test("without WebMCP, registering does nothing", () => {
   const fake = createFakeApi({ labels: [], entries: [] })
   const unregister = registerAppTools({ api: fake.api, running: () => null, labels: () => [], timeZone: () => "UTC" })
   expect(() => unregister()).not.toThrow()
+})
+
+// A store for the write tools, like the app's, without a page.
+async function storeTools(seed: { labels?: Label[]; entries?: Entry[] } = {}) {
+  const { createTrackerStore } = await import("@/lib/tracker-store")
+  const fake = createFakeApi({ labels: seed.labels ?? [work], entries: seed.entries ?? [] })
+  const store = createTrackerStore(fake.api)
+  store.seed({ labels: seed.labels ?? [work], running: seed.entries?.find((entry) => entry.endedAt === null) ?? null })
+  const list = createAppTools({
+    api: fake.api,
+    running: () => store.get().running,
+    labels: () => store.get().labels,
+    timeZone: () => "UTC",
+    known: () => store.get().known,
+    start: (details) => store.start(undefined, details),
+    stop: () => store.stop(),
+    createLabel: (name) => store.createLabel(name),
+  })
+  return { fake, store, tools: Object.fromEntries(list.map((tool) => [tool.name, tool])) }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+test("start_timer starts one already described, reusing labels by name and making new ones", async () => {
+  const { fake, store, tools } = await storeTools()
+
+  const result = await tools.start_timer.execute({ description: "  Add the   tools ", labels: ["client a", "WebMCP"] })
+  expect(result).toMatchObject({ started: true, description: "Add the tools", labels: ["Client A", "WebMCP"], newLabels: ["WebMCP"] })
+
+  // Shown at once, before the server answers, and saved with its labels in the text.
+  const running = store.get().running!
+  const webmcp = store.get().labels.find((label) => label.name === "WebMCP")!
+  expect(running.description).toBe(`Add the tools #<label:work> #<label:${webmcp.id}>`)
+  expect(running.labelIds).toEqual(["work", webmcp.id])
+  await settle()
+  expect(fake.entries().find((entry) => entry.endedAt === null)).toMatchObject({
+    description: `Add the tools #<label:work> #<label:${webmcp.id}>`,
+    labelIds: ["work", webmcp.id],
+  })
+  expect(fake.labels().map((label) => label.name).sort()).toEqual(["Client A", "WebMCP"])
+})
+
+test("start_timer won't stop a running timer by surprise", async () => {
+  const running = entry("r", ["work"], new Date(Date.now() - 60_000).toISOString(), null, "Theirs")
+  const { fake, tools } = await storeTools({ entries: [running] })
+
+  expect(await tools.start_timer.execute({ description: "Mine" })).toMatchObject({
+    error: expect.stringContaining("already running"),
+    running: { description: "Theirs" },
+  })
+  await settle()
+  expect(fake.entries()).toEqual([running])
+})
+
+test("stop_timer stops it and says what stopped; with none running it says so", async () => {
+  const running = entry("r", ["work"], new Date(Date.now() - 5 * 60_000).toISOString(), null, "Deep work #<label:work>")
+  const { fake, store, tools } = await storeTools({ entries: [running] })
+
+  expect(await tools.stop_timer.execute({})).toMatchObject({
+    stopped: true,
+    description: "Deep work #Client A",
+    labels: ["Client A"],
+    minutes: 5,
+  })
+  expect(store.get().running).toBeNull()
+  await settle()
+  expect(fake.entries()[0].endedAt).not.toBeNull()
+
+  expect(await tools.stop_timer.execute({})).toEqual({ stopped: false, reason: "No timer is running." })
+})
+
+test("start_timer refuses labels too long to save, and waits until the app knows what runs", async () => {
+  const { tools } = await storeTools()
+  expect(await tools.start_timer.execute({ description: "x", labels: ["a".repeat(51)] })).toMatchObject({
+    error: expect.stringContaining("50 characters"),
+  })
+
+  const fake = createFakeApi({ labels: [], entries: [] })
+  const loading = createAppTools({
+    api: fake.api,
+    running: () => null,
+    labels: () => [],
+    timeZone: () => "UTC",
+    known: () => false,
+    start: () => "never",
+    stop: () => {},
+    createLabel: () => work,
+  })
+  expect(await loading.find((tool) => tool.name === "start_timer")!.execute({ description: "x" })).toMatchObject({
+    error: expect.stringContaining("loading"),
+  })
 })

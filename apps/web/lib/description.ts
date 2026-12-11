@@ -4,6 +4,9 @@ import type { Label } from "./api"
 // place in the text and a rename shows everywhere. The entry's labels are the ones in it.
 const LABEL = /#<label:([\w-]+)>/g
 
+// The database keeps descriptions to 500 characters, each label taking about 45 of them.
+export const DESCRIPTION_LIMIT = 500
+
 export const labelToken = (id: string) => `#<label:${id}>`
 
 export type DescriptionPart = string | { labelId: string }

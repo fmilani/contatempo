@@ -3,6 +3,7 @@
 import { OverlayHost } from "@ui-sdk/react/overlays"
 import Link from "next/link"
 import { useState } from "react"
+import { signOutHere } from "@/lib/sign-out"
 import { createClient } from "@/lib/supabase/client"
 import { AccountMenu, useProfile } from "./account-menu"
 import { useSignedIn } from "./use-signed-in"
@@ -19,7 +20,7 @@ function HomeAccount() {
         supabase={supabase}
         signedIn={signedIn}
         onSignOut={async () => {
-          await supabase.auth.signOut()
+          await signOutHere(supabase)
           // A full load, so the page reads signed out from the start.
           window.location.replace(new URL("/", window.location.origin))
         }}

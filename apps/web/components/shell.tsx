@@ -11,6 +11,7 @@ import { TIME_ZONE_COOKIE } from "@/lib/history-query"
 import { createLocalApi } from "@/lib/local-api"
 import { hasSessionCookie } from "@/lib/session"
 import { createClient } from "@/lib/supabase/client"
+import { signOutHere } from "@/lib/sign-out"
 import { moveToAccount } from "@/lib/sync"
 import { writesSettled } from "@/app/actions"
 import { ApiProvider } from "./api-context"
@@ -95,7 +96,7 @@ function Shell({ children }: { children: ReactNode }) {
               supabase={supabase}
               signedIn={signedIn}
               onSignOut={async () => {
-                await supabase.auth.signOut()
+                await signOutHere(supabase)
                 // To the home page, with a full load, not a client navigation: the storage is
                 // picked once per load, and the router's cached pages hold the account's data.
                 window.location.replace(new URL("/", window.location.origin))

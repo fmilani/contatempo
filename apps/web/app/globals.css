@@ -58,6 +58,20 @@ body {
   padding: 2rem 1rem;
 }
 
+/* The name with the tagline tucked under it, as one block in the page's column. */
+.home-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.home-tagline {
+  margin: 0;
+  color: var(--ui-muted-foreground);
+}
+
 .home-name {
   margin: 0;
   font-size: 2rem;

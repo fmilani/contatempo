@@ -13,7 +13,9 @@ import { HistoryIcon, StopIcon, TodayIcon } from "./icons"
 import { PlayButton } from "./play-button"
 import { useSignedIn } from "./use-signed-in"
 
-type Day = { running: Entry | null; labels: Label[]; finished: number }
+// `tracked` is whether anything was ever tracked here, which decides between today's total and a
+// first-visit hint.
+type Day = { running: Entry | null; labels: Label[]; finished: number; tracked: boolean }
 
 // The time, ticking each second while a timer runs. Read in the browser only: the page is
 // prerendered, where the time isn't the visit's. 0 until then, which shows nothing time-based.
@@ -44,13 +46,15 @@ function useDay(api: Api | null) {
       const today = dateKey(new Date())
       const { from, to } = rangeToInstants([today, today])
       try {
-        const [running, labels, entries] = await Promise.all([
+        const [running, labels, entries, newest] = await Promise.all([
           api.getRunning(),
           api.listLabels(),
           api.listEntries({ from, to, labelIds: [] }),
+          api.listEntries({ labelIds: [], limit: 1 }),
         ])
         const finished = entries.reduce((sum, entry) => sum + durationOf(entry), 0)
-        if (!gone) setDay({ running, labels, finished })
+        const tracked = running !== null || newest.length > 0
+        if (!gone) setDay({ running, labels, finished, tracked })
       } catch {
         // Offline or signed out meanwhile: the page still has its play button.
       }
@@ -133,12 +137,17 @@ function HomeToday() {
       ) : (
         <PlayButton />
       )}
-      {/* Its line is kept while today is read, so the page doesn't shift when it fills in. */}
+      {/* Its line is kept while today is read, so the page doesn't shift when it fills in. Before
+          anything was ever tracked here, it says how to start instead. */}
       <p className="home-total" aria-live="polite">
         {day && now ? (
-          <>
-            <strong>{formatDuration(total)}</strong> today
-          </>
+          day.tracked ? (
+            <>
+              <strong>{formatDuration(total)}</strong> today
+            </>
+          ) : (
+            "Press play to start tracking."
+          )
         ) : null}
       </p>
       <nav aria-label="Pages" className="home-pages">

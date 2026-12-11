@@ -10,7 +10,10 @@ export default function HomePage() {
     <>
       <HomeAccount />
       <main className="home">
-        <h1 className="home-name">contatempo</h1>
+        <hgroup className="home-title">
+          <h1 className="home-name">contatempo</h1>
+          <p className="home-tagline">A simple time tracker.</p>
+        </hgroup>
         <HomeToday />
         <HomeStatus />
       </main>

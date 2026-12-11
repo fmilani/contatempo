@@ -61,3 +61,23 @@ test("running: the timer takes the play button's place, and Stop stops it", asyn
   expect(await screen.findByRole("link", { name: "Start tracking" })).toBeTruthy()
   await waitFor(() => expect(fake.entries()[0].endedAt).not.toBeNull())
 })
+
+test("before anything was ever tracked, it says how to start instead of a zero total", async () => {
+  render(<HomeToday />)
+  expect(await screen.findByText("Press play to start tracking.")).toBeTruthy()
+  expect(screen.queryByText(/today$/)).toBeNull()
+})
+
+test("with entries from before but none today, it shows today's zero", async () => {
+  const lastWeek: Entry = {
+    id: "old",
+    description: "Old",
+    labelIds: [],
+    startedAt: minutesAgo(7 * 24 * 60),
+    endedAt: minutesAgo(7 * 24 * 60 - 30),
+  }
+  fake = createFakeApi({ labels: [], entries: [lastWeek] })
+  render(<HomeToday />)
+  await waitFor(() => expect(screen.getByText(/today/).textContent).toBe("0s today"))
+  expect(screen.queryByText("Press play to start tracking.")).toBeNull()
+})

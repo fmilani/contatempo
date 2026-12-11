@@ -211,6 +211,10 @@ export function createTrackerStore(initialApi?: Api) {
     },
     seq: () => seq,
 
+    // Reads the running timer and the labels now, as a page with no list of its own does when
+    // it's shown, like the home page.
+    refresh: () => refresh(true),
+
     // For a page's own reads of its list, so they follow the same rule as the store's.
     beginRead: (): ReadToken => ({ generation: writes }),
     endRead(token: ReadToken): "ok" | "stale" | "retry" {

@@ -87,8 +87,13 @@ function RunningDescription({
     latestLabels.current = labels
   })
 
+  // Once per timer: Next keeps the app's pages mounted and hidden, and runs this again when they're
+  // shown, which would pull the caret back into the description on every return to the app.
+  const focused = useRef(false)
   useEffect(() => {
-    if (autoFocus) editorRef.current?.focus({ preventScroll: true })
+    if (!autoFocus || focused.current) return
+    focused.current = true
+    editorRef.current?.focus({ preventScroll: true })
   }, [autoFocus])
 
   function save() {

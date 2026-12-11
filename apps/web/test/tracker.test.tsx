@@ -466,6 +466,36 @@ test("Today shown again, as Next does on the way back, still starts the timer it
   expect(ask).toBeNull()
 })
 
+test("the description takes the caret once when a timer starts, not again when the app is shown again", async () => {
+  const fake = createFakeApi({ labels: [], entries: [] })
+  function App() {
+    const [shown, setShown] = useState(true)
+    return (
+      <>
+        <button type="button" onClick={() => setShown((now) => !now)}>
+          Toggle app
+        </button>
+        <Activity mode={shown ? "visible" : "hidden"}>
+          <WithHeader>
+            <TodayView api={fake.api} />
+          </WithHeader>
+        </Activity>
+      </>
+    )
+  }
+  const user = userEvent.setup()
+  render(<App />)
+  await user.click(await screen.findByRole("button", { name: "Start timer" }))
+  const description = await screen.findByRole("textbox", { name: "What are you working on?" })
+  await waitFor(() => expect(document.activeElement).toBe(description))
+
+  // Away to the home page and back: the caret stays where it was put, so S still stops.
+  await user.click(screen.getByRole("button", { name: "Toggle app" }))
+  await user.click(screen.getByRole("button", { name: "Toggle app" }))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(document.activeElement).not.toBe(screen.getByRole("textbox", { name: "What are you working on?" }))
+})
+
 test("opened from the play button with a timer already running, it keeps that one", async () => {
   const take = vi.fn(() => new Date().toISOString())
   const running: Entry = { id: "r", description: "Already going", labelIds: [], startedAt: at(12, 12), endedAt: null }

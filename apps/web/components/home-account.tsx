@@ -2,17 +2,16 @@
 
 import { OverlayHost } from "@ui-sdk/react/overlays"
 import Link from "next/link"
-import { useState } from "react"
 import { signOutHere } from "@/lib/sign-out"
-import { createClient } from "@/lib/supabase/client"
 import { AccountMenu, useProfile } from "./account-menu"
+import { useAppData } from "./app-data"
 import { useSignedIn } from "./use-signed-in"
 
 // The home page's corner: the same account menu as the app's header, so a visitor sees at once
 // whether they're signed in, and as whom, and can sign out or switch the theme from here too.
 // The page is prerendered, so this fills in once the browser has read its session cookie.
 function HomeAccount() {
-  const [supabase] = useState(createClient)
+  const { supabase } = useAppData()
   const signedIn = useSignedIn()
   return (
     <div className="home-account">
@@ -34,7 +33,7 @@ function HomeAccount() {
 // it stays in this browser, and a way to sign in. Blank until the browser knows, so it doesn't
 // flash the wrong one.
 function HomeStatus() {
-  const [supabase] = useState(createClient)
+  const { supabase } = useAppData()
   const signedIn = useSignedIn()
   const profile = useProfile(supabase, signedIn)
   if (signedIn === null || (signedIn && !profile)) return <p className="home-status" aria-hidden="true" />

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { AppData } from "@/components/app-data";
 import { AppPreferences } from "@/components/app-preferences";
 import "./globals.css";
 
@@ -30,7 +31,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
-        <AppPreferences>{children}</AppPreferences>
+        <AppPreferences>
+          <AppData>{children}</AppData>
+        </AppPreferences>
       </body>
     </html>
   );

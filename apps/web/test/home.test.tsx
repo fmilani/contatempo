@@ -19,6 +19,7 @@ mock.module("@/lib/supabase/client", () => ({
 }))
 
 const { HomeAccount, HomeStatus } = await import("@/components/home-account")
+const { AppData } = await import("@/components/app-data")
 
 const signIn = () => {
   document.cookie = "sb-test-auth-token=base64-eyJ4IjoxfQ; path=/"
@@ -32,10 +33,10 @@ afterEach(() => {
 
 test("signed out, the home page says tracking stays in this browser, with a way to sign in", () => {
   render(
-    <>
+    <AppData>
       <HomeAccount />
       <HomeStatus />
-    </>
+    </AppData>
   )
   expect(screen.getByText(/Not signed in, so it stays in this browser/)).toBeTruthy()
   expect(screen.getByRole("link", { name: "Sign in to sync" }).getAttribute("href")).toBe("/login")
@@ -46,10 +47,10 @@ test("signed in, it says as whom, and the account menu is named for them", async
   user = { email: "ada@example.com", user_metadata: { full_name: "Ada Lovelace" } }
   signIn()
   render(
-    <>
+    <AppData>
       <HomeAccount />
       <HomeStatus />
-    </>
+    </AppData>
   )
   await waitFor(() => expect(screen.getByText("Ada Lovelace")).toBeTruthy())
   expect(screen.getByText(/Signed in as/).textContent).toBe("Signed in as Ada Lovelace · ada@example.com")
@@ -62,7 +63,11 @@ test("Sign out ends the session on this device only, not every device's", async 
   signIn()
   const userEvent = (await import("@testing-library/user-event")).default
   const ui = userEvent.setup()
-  render(<HomeAccount />)
+  render(
+    <AppData>
+      <HomeAccount />
+    </AppData>
+  )
 
   await ui.click(await screen.findByRole("button", { name: "Account: Ada Lovelace" }))
   await ui.click(await screen.findByRole("button", { name: "Sign out" }))

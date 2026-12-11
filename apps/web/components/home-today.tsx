@@ -5,20 +5,14 @@ import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
-import { writesSettled } from "@/app/actions"
-import { createApi, type Api, type Entry, type Label } from "@/lib/api"
-import { createLocalApi } from "@/lib/local-api"
+import type { Api } from "@/lib/api"
 import { requestStart } from "@/lib/start-intent"
-import { createClient } from "@/lib/supabase/client"
 import { dateKey, durationOf, formatClock, formatDuration, rangeToInstants } from "@/lib/time"
+import { useApi } from "./api-context"
 import { DescriptionText } from "./description-input"
 import { HistoryIcon, StopIcon, TodayIcon } from "./icons"
 import { PlayButton } from "./play-button"
-import { useSignedIn } from "./use-signed-in"
-
-// `tracked` is whether anything was ever tracked here, which decides between today's total and a
-// first-visit hint.
-type Day = { running: Entry | null; labels: Label[]; finished: number; tracked: boolean }
+import { useTimerState, useTrackerStore } from "./timer-slot"
 
 // The time, ticking each second while a timer runs. Read in the browser only: the page is
 // prerendered, where the time isn't the visit's. 0 until then, which shows nothing time-based.
@@ -37,29 +31,25 @@ function useClock(ticking: boolean) {
   return now
 }
 
-// What the home page shows of today: the running timer, if any, and how much was tracked. Read in
-// the browser, where the records are, from the account or this browser, so the page itself stays
-// prerendered and the same for everyone. Read again when the page comes back into view.
-function useDay(api: Api | null) {
-  const [day, setDay] = useState<Day | null>(null)
+// Today's finished time, and whether anything was ever tracked here, which decides between the
+// total and a first-visit hint. Read when the page is shown, again when it comes back into view,
+// and again when the running timer changes, since stopping one adds to today.
+function useToday(api: Api, runningId: string | null) {
+  const [today, setToday] = useState<{ finished: number; tracked: boolean } | null>(null)
   useEffect(() => {
-    if (!api) return
     let gone = false
     const read = async () => {
-      const today = dateKey(new Date())
-      const { from, to } = rangeToInstants([today, today])
+      const day = dateKey(new Date())
+      const { from, to } = rangeToInstants([day, day])
       try {
-        const [running, labels, entries, newest] = await Promise.all([
-          api.getRunning(),
-          api.listLabels(),
+        const [entries, newest] = await Promise.all([
           api.listEntries({ from, to, labelIds: [] }),
           api.listEntries({ labelIds: [], limit: 1 }),
         ])
         const finished = entries.reduce((sum, entry) => sum + durationOf(entry), 0)
-        const tracked = running !== null || newest.length > 0
-        if (!gone) setDay({ running, labels, finished, tracked })
+        if (!gone) setToday({ finished, tracked: newest.length > 0 })
       } catch {
-        // Offline or signed out meanwhile: the page still has its play button.
+        // Offline: the page still has its play button.
       }
     }
     void read()
@@ -69,25 +59,24 @@ function useDay(api: Api | null) {
       gone = true
       document.removeEventListener("visibilitychange", onVisible)
     }
-  }, [api])
-  return [day, setDay] as const
+  }, [api, runningId])
+  return today
 }
 
 // The play button, or, while a timer runs, the timer: its time, what it's for, Stop, and Open to
-// go to Today. Under it, today's total, counting with the timer. Then the app's two pages.
+// go to Today. Under it, today's total, counting with the timer. Then the app's two pages. The
+// timer is the app's one store's, the same the app's header shows, so stopping it here stops it
+// there, and S works the same on every page.
 function HomeToday() {
-  const signedIn = useSignedIn()
-  // Where the records are, once the browser knows: the account, or this browser. Each is made
-  // the first time it's needed, and kept.
-  const [apis] = useState<{ account?: Api; local?: Api }>({})
-  const api =
-    signedIn === null
-      ? null
-      : signedIn
-        ? (apis.account ??= createApi(createClient()))
-        : (apis.local ??= createLocalApi())
-  const [day, setDay] = useDay(api)
-  const running = day?.running ?? null
+  const api = useApi()
+  const store = useTrackerStore()
+  const timer = useTimerState()
+  // The store already knows the timer when coming from the app; on a first visit it reads it now.
+  useEffect(() => {
+    void store.refresh()
+  }, [store])
+  const running = timer?.known ? timer.running : null
+  const today = useToday(api, running?.id ?? null)
   // A running timer that started before today counts only from midnight.
   const now = useClock(running !== null)
   const midnight = new Date(now)
@@ -95,38 +84,26 @@ function HomeToday() {
   const runningToday = running
     ? durationOf({ ...running, startedAt: new Date(Math.max(Date.parse(running.startedAt), midnight.getTime())).toISOString() }, now)
     : 0
-  const total = (day?.finished ?? 0) + runningToday
-  const byId = new Map((day?.labels ?? []).map((label) => [label.id, label]))
+  const total = (today?.finished ?? 0) + runningToday
+  const byId = new Map((timer?.labels ?? []).map((label) => [label.id, label]))
+  const ready = timer?.known === true && today !== null
 
   // S, as everywhere in the app: starts a timer, going to Today as the play button does, or stops
-  // the one running. Only once the page knows which: before that, S does nothing.
+  // the one running. Only once the page knows which: before that, S does nothing. It reads the
+  // store at the key press, not this render, so a stop a moment ago is already counted.
   const router = useRouter()
   useShortcut(
     "s",
     () => {
-      if (running) return void stop()
+      if (store.get().running) return store.stop()
       requestStart()
       router.push("/today")
     },
-    { description: "Start or stop the timer", when: () => day !== null }
+    { description: "Start or stop the timer", when: () => store.get().known }
   )
   const hint = useShortcutHint("s")
   // useShortcutHint wraps the keys in invisible direction marks, which show as boxes.
   const key = hint.text.replace(/[\u2066-\u2069]/g, "")
-
-  async function stop() {
-    if (!api || !running) return
-    const at = new Date().toISOString()
-    const ran = durationOf(running, Date.parse(at))
-    setDay((current) => current && { ...current, running: null, finished: current.finished + Math.min(ran, runningToday) })
-    try {
-      await api.stopTimer(at)
-      if (signedIn) void writesSettled()
-    } catch {
-      // Put it back as it was: the timer is still running.
-      setDay((current) => current && { ...current, running, finished: day?.finished ?? 0 })
-    }
-  }
 
   return (
     <>
@@ -150,7 +127,7 @@ function HomeToday() {
               data-variant="solid"
               className="home-timer-stop"
               aria-keyshortcuts={hint.ariaKeyshortcuts}
-              onClick={stop}
+              onClick={() => store.stop()}
             >
               <StopIcon />
               Stop
@@ -165,8 +142,8 @@ function HomeToday() {
           anything was ever tracked here, it says how to start instead. The key hint is for a
           keyboard: screen readers have it from the button's aria-keyshortcuts. */}
       <p className="home-total" aria-live="polite">
-        {day && now ? (
-          day.tracked ? (
+        {ready && now ? (
+          today.tracked || running ? (
             <>
               <strong>{formatDuration(total)}</strong> today
             </>

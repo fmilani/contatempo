@@ -1918,16 +1918,56 @@ test("History starts with the server's data, and reads only the running timer it
 
 test("server data for other filters, like days read before the time zone was known, isn't used", async () => {
   const { filterKey } = await import("@/lib/history-query")
+  const { TimeZoneProvider } = await import("@/components/time-zone")
   const fake = createFakeApi({ labels: [work, admin], entries })
   const listEntries = vi.spyOn(fake.api, "listEntries")
   const query = { range: ["2026-11-10", "2026-11-10"] as [string, string], labelIds: [] }
-  // The same day, read as UTC instants rather than the browser's own.
+  // Nov 10 read as UTC days, as a server that didn't know the zone yet reads it. The page shows
+  // São Paulo's days, which start three hours later: the server's empty read is for other
+  // instants, so the page reads its own. Pinned, not the machine's zone, which may be UTC itself.
   const initial = { filterKey: filterKey("2026-11-10T00:00:00.000Z", "2026-11-11T00:00:00.000Z", []), labels: [], entries: [] }
 
-  render(<HistoryView api={fake.api} query={query} onQueryChange={() => {}} initial={initial} />)
+  render(
+    <TimeZoneProvider timeZone="America/Sao_Paulo">
+      <HistoryView api={fake.api} query={query} onQueryChange={() => {}} initial={initial} />
+    </TimeZoneProvider>
+  )
 
-  await waitFor(() => expect(listEntries).toHaveBeenCalled())
+  await waitFor(() =>
+    expect(listEntries).toHaveBeenCalledWith(
+      expect.objectContaining({ from: "2026-11-10T03:00:00.000Z", to: "2026-11-11T03:00:00.000Z" })
+    )
+  )
+  // Invoices, at 2 PM UTC on the 10th, is 11 AM in São Paulo: in the day the page shows.
   expect(await screen.findByText("Invoices")).toBeTruthy()
+})
+
+test("server data read for the same instants is used, with no read of its own", async () => {
+  const { filterKey } = await import("@/lib/history-query")
+  const { TimeZoneProvider } = await import("@/components/time-zone")
+  const fake = createFakeApi({ labels: [work, admin], entries })
+  const listEntries = vi.spyOn(fake.api, "listEntries")
+  const query = { range: ["2026-11-10", "2026-11-10"] as [string, string], labelIds: [] }
+  // The server read São Paulo's Nov 10, as the page shows it: what it read is used as it is.
+  const initial = {
+    filterKey: filterKey("2026-11-10T03:00:00.000Z", "2026-11-11T03:00:00.000Z", []),
+    timeZone: "America/Sao_Paulo",
+    labels: [work, admin],
+    entries: [{ ...entries[1], description: "From the server" }],
+    previous: [],
+  }
+
+  render(
+    <TimeZoneProvider timeZone="America/Sao_Paulo">
+      <HistoryView api={fake.api} query={query} onQueryChange={() => {}} initial={initial} />
+    </TimeZoneProvider>
+  )
+
+  expect(screen.getByText("From the server")).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(listEntries).not.toHaveBeenCalledWith(
+    expect.objectContaining({ from: "2026-11-10T03:00:00.000Z", to: "2026-11-11T03:00:00.000Z" })
+  )
 })
 
 test("once a run of writes reaches the server, the page says so, to clear cached pages", async () => {

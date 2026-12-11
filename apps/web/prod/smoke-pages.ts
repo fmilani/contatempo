@@ -27,10 +27,14 @@ export async function run(t: Tools) {
   t.check("nothing running", t.tool<{ running: boolean }>("get_running_timer").running === false)
 
   // The page tools see the controls.
-  const labels = t.tool<{ label?: string }[]>("snapshot").map((entry) => entry.label)
-  for (const name of ["Start timer", "Add entry", "Today", "History", "Account"]) {
+  const snapshot = t.tool<{ label?: string; component: string }[]>("snapshot")
+  const labels = snapshot.map((entry) => entry.label)
+  for (const name of ["Start timer", "Add entry", "Today", "History"]) {
     t.check(`snapshot has ${name}`, labels.includes(name), labels)
   }
+  // Signed in, the account button is named for the account.
+  t.check("snapshot has the account", labels.some((label) => label?.startsWith("Account: ")), labels)
+  t.check("every control in the snapshot has a name", snapshot.every((entry) => entry.label), snapshot)
 
   // start_timer: described and labelled, shown at once in the header and the tab.
   const started = t.tool<{ started?: boolean; labels?: string[] }>("start_timer", {

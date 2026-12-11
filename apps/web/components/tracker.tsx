@@ -133,20 +133,19 @@ function TodayList({
   const now = useNow(live !== null)
   const total = entries?.reduce((sum, entry) => sum + durationOf(entry, now), 0) ?? 0
 
-  // Opened from the home page's play button: start, timed from the tap, through the header, so
-  // its description takes focus as a Start pressed there would. Asked once the page knows whether
-  // a timer already runs, which it keeps rather than replaces.
+  // Opened from the home page's play button or S: start, timed from the tap, through the header,
+  // so its description takes focus as a Start pressed there would. Asked once the page knows
+  // whether a timer already runs, which it keeps rather than replaces. Asked every time the page
+  // is shown, not only the first: Next keeps a page you left mounted and hidden, and runs its
+  // effects again when it's shown. The ask is taken once, so it can't start twice.
   const store = useTrackerStore()
   const loaded = tracker.entries !== null && tracker.runningKnown
-  const asked = useRef(false)
   const startIfAsked = useEffectEvent(() => {
     const at = takeStartRequest?.()
-    if (at && !running) store.requestStart(at)
+    if (at && !store.get().running) store.requestStart(at)
   })
   useEffect(() => {
-    if (!loaded || asked.current) return
-    asked.current = true
-    startIfAsked()
+    if (loaded) startIfAsked()
   }, [loaded])
 
   return (

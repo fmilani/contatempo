@@ -69,6 +69,9 @@ export function createTrackerStore(initialApi?: Api) {
   let failed = false
   let settled: (() => void) | undefined
   let starter: ((at?: string) => void) | null = null
+  // A start asked for while nothing listens, like a page shown again before the header: it waits
+  // for the header, rather than being dropped.
+  let waiting: { at?: string } | null = null
 
   const set = (next: TimerState) => {
     state = next
@@ -309,12 +312,18 @@ export function createTrackerStore(initialApi?: Api) {
     // through the header, so its description takes focus as a Start pressed there would.
     listenStart(start: (at?: string) => void) {
       starter = start
+      if (waiting) {
+        const { at } = waiting
+        waiting = null
+        start(at)
+      }
       return () => {
         if (starter === start) starter = null
       }
     },
     requestStart(at?: string) {
-      starter?.(at)
+      if (starter) starter(at)
+      else waiting = { at }
     },
   }
 }

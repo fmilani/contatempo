@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { OverlayHost } from "@ui-sdk/react/overlays"
-import { useState, type ReactNode } from "react"
+import { Activity, useState, type ReactNode } from "react"
 import { HeaderTimer } from "@/components/header-timer"
 import { TrackerProvider } from "@/components/timer-slot"
 import { expect, setSystemTime, test, vi } from "bun:test"
@@ -427,6 +427,43 @@ test("opened from the play button, the timer page starts a timer from the press"
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "What are you working on?" }))
   )
+})
+
+// Next keeps a page you left mounted and hidden, and shows it again on the way back: the home
+// page's S or play button then opens a Today that was already there.
+test("Today shown again, as Next does on the way back, still starts the timer it's asked for", async () => {
+  const fake = createFakeApi({ labels: [], entries: [] })
+  let ask: string | null = null
+  const take = () => {
+    const at = ask
+    ask = null
+    return at
+  }
+  function App() {
+    const [shown, setShown] = useState(true)
+    return (
+      <WithHeader>
+        <button type="button" onClick={() => setShown((now) => !now)}>
+          Toggle Today
+        </button>
+        <Activity mode={shown ? "visible" : "hidden"}>
+          <TodayView api={fake.api} takeStartRequest={take} />
+        </Activity>
+      </WithHeader>
+    )
+  }
+  const user = userEvent.setup()
+  render(<App />)
+  await screen.findByRole("button", { name: "Start timer" })
+
+  // Away to the home page, which asks for a timer, and back.
+  await user.click(screen.getByRole("button", { name: "Toggle Today" }))
+  ask = new Date().toISOString()
+  await user.click(screen.getByRole("button", { name: "Toggle Today" }))
+
+  expect(await screen.findByRole("button", { name: "Stop timer" })).toBeTruthy()
+  await waitFor(() => expect(fake.entries().some((entry) => entry.endedAt === null)).toBe(true))
+  expect(ask).toBeNull()
 })
 
 test("opened from the play button with a timer already running, it keeps that one", async () => {

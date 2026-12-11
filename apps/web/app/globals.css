@@ -47,6 +47,34 @@ body {
   gap: 0.5rem;
 }
 
+/* Every page fills at least the screen's height, so the footer after it starts just below the
+   first screen, seen only by scrolling. dvh follows a phone's address bar as it shows and hides. */
+.site-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.site-footer {
+  padding: 1.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
+
+  /* Under the app's pages the tab bar floats at the bottom: the footer leaves room for it, so
+     scrolled all the way down it shows above the bar. */
+  body:has(.page-tabs) & {
+    padding-bottom: calc(var(--tab-bar-space) + 0.5rem);
+  }
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+  text-align: center;
+
+  & a {
+    color: var(--ui-foreground);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
 /* The home page: the name and the play button, centered on the screen. */
 .home {
   display: flex;

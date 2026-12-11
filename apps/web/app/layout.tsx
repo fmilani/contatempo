@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AppData } from "@/components/app-data";
 import { AppPreferences } from "@/components/app-preferences";
+import { SiteFooter } from "@/components/site-footer";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -32,7 +33,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <AppPreferences>
-          <AppData>{children}</AppData>
+          {/* The page fills at least the screen, so the footer sits just below it. */}
+          <div className="site-page">
+            <AppData>{children}</AppData>
+          </div>
+          <SiteFooter />
         </AppPreferences>
       </body>
     </html>

@@ -2,30 +2,21 @@
 
 import { OverlayHost } from "@ui-sdk/react/overlays"
 import Link from "next/link"
-import { signOutHere } from "@/lib/sign-out"
-import { AccountMenu, useProfile } from "./account-menu"
+import { useProfile } from "./account-menu"
+import { AppHeader } from "./app-header"
 import { useAppData } from "./app-data"
 import { useSignedIn } from "./use-signed-in"
 
-// The home page's corner: the same account menu as the app's header, so a visitor sees at once
-// whether they're signed in, and as whom, and can sign out or switch the theme from here too.
-// The page is prerendered, so this fills in once the browser has read its session cookie.
+// The home page's top: the app's header with only the account menu, in the same place as on every
+// other page, so a visitor sees at once whether they're signed in, and as whom, and can sign out or
+// switch the theme from here too. The page is prerendered, so the menu fills in once the browser
+// has read its session cookie.
 function HomeAccount() {
-  const { supabase } = useAppData()
-  const signedIn = useSignedIn()
   return (
-    <div className="home-account">
-      <AccountMenu
-        supabase={supabase}
-        signedIn={signedIn}
-        onSignOut={async () => {
-          await signOutHere(supabase)
-          // A full load, so the page reads signed out from the start.
-          window.location.replace(new URL("/", window.location.origin))
-        }}
-      />
+    <>
+      <AppHeader timer={false} />
       <OverlayHost />
-    </div>
+    </>
   )
 }
 

@@ -178,12 +178,6 @@ body {
   }
 }
 
-/* The account menu in the home page's corner, where the app's header has it. */
-.home-account {
-  position: absolute;
-  top: calc(env(safe-area-inset-top) + 0.75rem);
-  right: 1rem;
-}
 
 /* Under the play button: who's signed in, or that tracking stays in this browser. It keeps its
    line while the browser reads the session, so the page doesn't shift when it fills in. */
@@ -1597,8 +1591,13 @@ a[data-slot="button"] {
 
 /* The header, fixed at the top with a frosted background like the tab bar's, so the timer in it
    is always at hand. The page starts below it. A line shows once the page scrolls under it. */
-.app-page {
+/* The header's height, for it and for the room the app's pages leave above their content. On the
+   root, so the home page's header, outside the app's pages, has it too. */
+:root {
   --header-height: 3.75rem;
+}
+
+.app-page {
   padding-top: calc(var(--header-height) + env(safe-area-inset-top) + 0.5rem);
 }
 
@@ -1617,6 +1616,20 @@ a[data-slot="button"] {
     animation: header-line linear both;
     animation-timeline: scroll();
     animation-range: 0 1rem;
+  }
+}
+
+/* On the home page, only the account menu: no frosted bar behind it, as nothing scrolls under. */
+.app-header[data-bare] {
+  border-bottom-color: transparent;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  animation: none;
+  pointer-events: none;
+
+  & .account-trigger {
+    pointer-events: auto;
   }
 }
 

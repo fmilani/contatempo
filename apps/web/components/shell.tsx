@@ -5,18 +5,15 @@ import { OverlayHost } from "@ui-sdk/react/overlays"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import type { ReactNode } from "react"
-import { signOutHere } from "@/lib/sign-out"
 import type { Api } from "@/lib/api"
 import { useApi } from "./api-context"
+import { AppHeader } from "./app-header"
 import { useAppData } from "./app-data"
 import { HistoryIcon, TodayIcon } from "./icons"
-import { AccountMenu } from "./account-menu"
-import { HeaderTimer } from "./header-timer"
 import { TabTitle } from "./tab-title"
 import { WebMcp } from "./web-mcp"
 import { useTrackerStore } from "./timer-slot"
 import { UpdateNotice } from "./update-notice"
-import { useSignedIn } from "./use-signed-in"
 
 const pages = [
   { href: "/today", label: "Today", Icon: TodayIcon },
@@ -26,30 +23,13 @@ const pages = [
 function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
   // For the header, which the server renders without knowing: the button shows once the browser does.
-  const signedIn = useSignedIn()
-  const { supabase, generation } = useAppData()
+  const { generation } = useAppData()
   const api = useApi()
 
   return (
     <>
       <div className="app-page mx-auto flex w-full max-w-3xl flex-col gap-6 px-4">
-        {/* Fixed at the top, so the timer in it is always at hand, with the page scrolling
-            under its frosted background. */}
-        <header className="app-header">
-          <div className="app-header-inner">
-            <HeaderTimer />
-            <AccountMenu
-              supabase={supabase}
-              signedIn={signedIn}
-              onSignOut={async () => {
-                await signOutHere(supabase)
-                // To the home page, with a full load, not a client navigation: the storage is
-                // picked once per load, and the router's cached pages hold the account's data.
-                window.location.replace(new URL("/", window.location.origin))
-              }}
-            />
-          </div>
-        </header>
+        <AppHeader />
         {/* The pages, as icons in a bar fixed at the bottom centre, within thumb's reach, like
             an app's tab bar. Each is a link named by its page; the current one is filled. */}
         <nav aria-label="Pages" className="page-tabs">

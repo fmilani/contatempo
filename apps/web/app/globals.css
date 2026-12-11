@@ -73,6 +73,20 @@ body {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+
+  & p {
+    margin: 0;
+  }
+}
+
+/* The build's line, under the credit: smaller, and its digits all one width. It keeps its height
+   while the browser fills in the date, so nothing moves. */
+.site-build {
+  min-height: 1.5em;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
 }
 
 /* The home page: the name and the play button, centered on the screen. */

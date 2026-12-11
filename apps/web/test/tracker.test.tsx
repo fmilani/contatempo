@@ -145,7 +145,7 @@ const byLabelRows = () =>
     .getAllByRole("listitem")
     .map((item) => item.textContent)
 // The label line's button, which shows only that label's entries.
-const labelButton = (name: string) => summary().getByRole("button", { name: new RegExp(`^${name}`) })
+const labelButton = (name: string) => summary().getByRole("button", { name: new RegExp(`^Only ${name}:`) })
 const total = () => summary().getByText((_, element) => element?.classList.contains("history-total") ?? false).textContent
 
 test("shows the total, the time by label and daily subtotals", async () => {
@@ -2015,4 +2015,34 @@ test("a timer started on one page shows on the next at once, before that page re
   expect(screen.getByRole("button", { name: "Stop timer" })).toBeTruthy()
   expect(screen.queryByRole("button", { name: "Start timer" })).toBeNull()
   release()
+})
+
+test("an agent can work History: the period, its arrows, a label, and Show all", async () => {
+  const { queries } = await setupHistory()
+
+  const labels = agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "toast")
+    .map((entry) => entry.label)
+  for (const label of ["Period", "Previous period", "Next period", "Pick dates", "Only Work: 2h 30m"]) {
+    expect(labels, `${label} is missing from the snapshot`).toContain(label)
+  }
+
+  // Steps run back to back, each building on the one before it, before the page renders between
+  // them: the month, then the one before it, then the one after, back to November.
+  const result = await agent.act({
+    steps: [
+      { ref: "Only Work", action: "setPressed", args: [true] },
+      { ref: "Period", action: "setValue", args: ["Month"] },
+      { ref: "Previous period", action: "press" },
+      { ref: "Next period", action: "press" },
+    ],
+  })
+  expect(result.ok, result.error?.message).toBe(true)
+  expect(queries.at(-1)).toEqual({ range: ["2026-11-01", "2026-11-30"], labelIds: ["work"] })
+  expect(queries.map((query) => query.range?.[0])).toEqual(["2026-11-09", "2026-11-01", "2026-10-01", "2026-11-01"])
+
+  const back = await agent.act({ steps: [{ ref: "Show all", action: "press" }] })
+  expect(back.ok, back.error?.message).toBe(true)
+  expect(queries.at(-1)).toEqual({ range: ["2026-11-01", "2026-11-30"], labelIds: [] })
 })

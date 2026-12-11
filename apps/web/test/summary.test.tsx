@@ -38,7 +38,7 @@ test("the summary totals end a running entry at the given time", () => {
   const summary = within(screen.getByRole("region", { name: "Summary" }))
   // The total, the label's line, and the day's bar.
   expect(summary.getAllByText("25m").length).toBeGreaterThan(0)
-  expect(summary.getByRole("button", { name: /^Work/ }).textContent).toContain("25m")
+  expect(summary.getByRole("button", { name: /^Only Work:/ }).textContent).toContain("25m")
   expect(summary.getByRole("button", { name: "Sunday, November 22: 25m" })).toBeTruthy()
 })
 
@@ -124,8 +124,8 @@ test("each day's bar is split by label, an entry with several labels sharing its
   expect(parts.map((part) => part.style.flexGrow)).toEqual([String(120 * 60_000), String(30 * 60_000), String(15 * 60_000)])
   expect(parts.map((part) => part.style.backgroundColor)).toEqual(["rgb(37, 99, 235)", "rgb(22, 163, 74)", ""])
   // The list counts the shared hour toward each, and says so.
-  expect(summary.getByRole("button", { name: /^Work/ }).textContent).toContain("2h 30m")
-  expect(summary.getByRole("button", { name: /^Admin/ }).textContent).toContain("1h 00m")
+  expect(summary.getByRole("button", { name: /^Only Work:/ }).textContent).toContain("2h 30m")
+  expect(summary.getByRole("button", { name: /^Only Admin:/ }).textContent).toContain("1h 00m")
   expect(summary.getByText(/counts toward each of them/)).toBeTruthy()
 })
 

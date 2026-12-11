@@ -10,6 +10,8 @@ import {
   type Bucket,
 } from "@/lib/period"
 import { dateKey, durationOf, formatDuration, type DayRange } from "@/lib/time"
+import { Button } from "@ui-sdk/react/button"
+import { Toggle } from "@ui-sdk/react/toggle"
 import { LabelDot } from "./label-picker"
 
 type Props = {
@@ -221,8 +223,7 @@ function HistorySummary({
                 data-future={future ? "" : undefined}
               >
                 {barTotal > 0 ? (
-                  <button
-                    type="button"
+                  <Button
                     className="history-bar-button"
                     aria-label={`${named}: ${formatDuration(barTotal)}`}
                     title={`${named} · ${formatDuration(barTotal)}`}
@@ -234,7 +235,7 @@ function HistorySummary({
                   >
                     {bar}
                     {caption}
-                  </button>
+                  </Button>
                 ) : (
                   <span className="history-bar-button" aria-label={`${named}: nothing tracked`} role="img">
                     {bar}
@@ -255,9 +256,9 @@ function HistorySummary({
               {before ? <span className="history-caption-aside"> · vs {compareName}</span> : null}
             </h2>
             {labelIds.length > 0 ? (
-              <button type="button" className="history-clear" onClick={onClearLabels}>
+              <Button className="history-clear" onClick={onClearLabels}>
                 Show all
-              </button>
+              </Button>
             ) : null}
           </div>
           <ul aria-label="Time by label" className="history-label-list">
@@ -267,13 +268,15 @@ function HistorySummary({
               const on = labelIds.includes(label.id)
               return (
                 <li key={label.id}>
-                  <button
-                    type="button"
+                  <Toggle
                     className="history-label"
-                    aria-pressed={on}
+                    pressed={on}
+                    onPressedChange={() => onToggleLabel(label.id)}
+                    // Named by what it does, so it's told apart from the rows' buttons, which
+                    // mention the same label: "Only Client A", not the bare name.
+                    aria-label={`Only ${label.name}: ${formatDuration(ms)}`}
                     data-dimmed={labelIds.length > 0 && !on ? "" : undefined}
                     title={on ? `Stop showing only ${label.name}` : `Show only ${label.name}`}
-                    onClick={() => onToggleLabel(label.id)}
                   >
                     <LabelRow
                       name={label.name}
@@ -283,7 +286,7 @@ function HistorySummary({
                       total={allTotal}
                       scale={scale}
                     />
-                  </button>
+                  </Toggle>
                 </li>
               )
             })}

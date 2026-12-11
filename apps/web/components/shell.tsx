@@ -18,7 +18,8 @@ import { HistoryIcon, TodayIcon } from "./icons"
 import { AccountMenu } from "./account-menu"
 import { HeaderTimer } from "./header-timer"
 import { TabTitle } from "./tab-title"
-import { TrackerProvider } from "./timer-slot"
+import { WebMcp } from "./web-mcp"
+import { TrackerProvider, useTrackerStore } from "./timer-slot"
 import { UpdateNotice } from "./update-notice"
 import { useSignedIn } from "./use-signed-in"
 
@@ -123,6 +124,7 @@ function Shell({ children }: { children: ReactNode }) {
           })}
         </nav>
         <TabTitle />
+        <ShellWebMcp api={api} />
         <div key={generation} className="contents">
           {children}
         </div>
@@ -132,6 +134,11 @@ function Shell({ children }: { children: ReactNode }) {
       <UpdateNotice />
     </ApiProvider>
   )
+}
+
+// Inside the tracker's provider, so the agent's tools read the same timer the header shows.
+function ShellWebMcp({ api }: { api: Api }) {
+  return <WebMcp api={api} store={useTrackerStore()} />
 }
 
 export { Shell }

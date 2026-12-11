@@ -1257,6 +1257,7 @@ a[data-slot="button"] {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
+  font-weight: 400;
   align-items: stretch;
   gap: 0.25rem;
   width: 100%;
@@ -1270,6 +1271,10 @@ a[data-slot="button"] {
 
   &:is(button) {
     cursor: pointer;
+
+    &:hover {
+      background: transparent;
+    }
   }
 
   &:is(button):hover .history-bar {
@@ -1326,7 +1331,9 @@ a[data-slot="button"] {
 }
 
 .history-clear {
+  height: auto;
   padding: 0;
+  font-weight: 400;
   border: 0;
   background: transparent;
   color: var(--ui-foreground);
@@ -1344,6 +1351,7 @@ a[data-slot="button"] {
 }
 
 /* A label's line: name, time and share, then its bar with last period's under it, and the change. */
+/* A ui-sdk Toggle, so agents can press it, laid out as the row: its own height, not a button's. */
 .history-label {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto 4.5rem;
@@ -1351,8 +1359,12 @@ a[data-slot="button"] {
   column-gap: 0.75rem;
   row-gap: 0.25rem;
   align-items: center;
+  justify-content: stretch;
   width: 100%;
+  height: auto;
   padding: 0.375rem 0.25rem;
+  font-weight: 400;
+  white-space: normal;
   border: 0;
   border-radius: var(--ui-radius);
   background: transparent;
@@ -1369,7 +1381,9 @@ a[data-slot="button"] {
     }
   }
 
-  &[aria-pressed="true"] {
+  &[aria-pressed="true"],
+  &[data-pressed] {
+    border-color: transparent;
     background: var(--ui-muted);
     box-shadow: inset 0 0 0 1px var(--ui-border);
   }
@@ -1623,4 +1637,26 @@ a[data-slot="button"] {
   gap: 0.5rem;
   height: 2.75rem;
   border-radius: 0.75rem;
+}
+
+/* The shared confirm() dialog, as when the browser's assistant asks to do something that needs a
+   person, like deleting an entry. ui-sdk renders it bare: no backdrop, and its buttons in an
+   unstyled div. The page behind dims, and the answers go to the end, Allow solid. */
+[data-slot="alert-dialog-content"][aria-modal="true"]:not(:has([data-slot="alert-dialog-close"][data-variant])) {
+  &::backdrop {
+    background: rgb(0 0 0 / 0.4);
+  }
+
+  & > div:last-child {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  & > div:last-child > [data-slot="alert-dialog-close"]:last-child {
+    border-color: var(--ui-primary);
+    background: var(--ui-primary);
+    color: var(--ui-primary-foreground);
+  }
 }

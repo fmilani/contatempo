@@ -9,6 +9,7 @@ import {
   DatePickerContent,
   DatePickerTrigger,
 } from "@ui-sdk/react/date-picker"
+import { Button } from "@ui-sdk/react/button"
 import {
   SegmentedControl,
   SegmentedControlIndicator,
@@ -21,7 +22,9 @@ import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from "./icons"
 type Props = {
   range: DayRange
   today: string
-  onRangeChange: (range: DayRange) => void
+  // A new range, or how to get it from the latest one, so steps run back to back build on each
+  // other rather than on this render.
+  onRangeChange: (range: DayRange | ((current: DayRange) => DayRange)) => void
 }
 
 const periods: { value: Period; label: string }[] = [
@@ -49,8 +52,9 @@ function PeriodPicker({ range, today, onRangeChange }: Props) {
         onValueChange={(value) => {
           if (!value) return
           // Today's week, month or year when today is in view; otherwise the one the view ends in.
-          const anchor = range[0] <= today && today <= range[1] ? today : range[1]
-          onRangeChange(periodRange(value, anchor))
+          onRangeChange((current) =>
+            periodRange(value, current[0] <= today && today <= current[1] ? today : current[1])
+          )
         }}
       >
         <SegmentedControlIndicator />
@@ -61,26 +65,29 @@ function PeriodPicker({ range, today, onRangeChange }: Props) {
         ))}
       </SegmentedControl>
       <div className="period-step">
-        <button
-          type="button"
+        <Button
           className="period-arrow"
           aria-label="Previous period"
-          onClick={() => onRangeChange(shiftRange(range, -1))}
+          onClick={() => onRangeChange((current) => shiftRange(current, -1))}
         >
           <ChevronLeftIcon />
-        </button>
+        </Button>
         <h2 className="period-title" aria-live="polite">
           {title}
         </h2>
-        <button
-          type="button"
+        <Button
           className="period-arrow"
           aria-label="Next period"
           disabled={atLatest}
-          onClick={() => onRangeChange(next)}
+          onClick={() =>
+            onRangeChange((current) => {
+              const later = shiftRange(current, 1)
+              return later[0] > today ? current : later
+            })
+          }
         >
           <ChevronRightIcon />
-        </button>
+        </Button>
         <DatePicker
           mode="range"
           presentation="auto"

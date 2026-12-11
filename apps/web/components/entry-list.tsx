@@ -285,9 +285,8 @@ function EditableTimes({
     const iso = edge === "start" ? shownEntry.startedAt : shownEntry.endedAt
     const shown = formats.row.format(new Date(iso as string))
     return (
-      <button
+      <Button
         ref={edge === "start" ? startButton : endButton}
-        type="button"
         className="entry-time"
         aria-label={
           edge === "start"
@@ -332,7 +331,7 @@ function EditableTimes({
         }}
       >
         {shown}
-      </button>
+      </Button>
     )
   }
 

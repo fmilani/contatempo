@@ -1,7 +1,14 @@
 "use client"
 
 import { Button } from "@ui-sdk/react/button"
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import { toast } from "@ui-sdk/react/toast"
 import type { ReportResult } from "@/app/report-action"
 import { inFilter, type Api, type Entry, type Label } from "@/lib/api"
@@ -249,12 +256,32 @@ function HistoryPeriod({
   // Set once this month's reports are used up, so the button says so instead of trying again.
   const [reportsUsedUp, setReportsUsedUp] = useState(false)
 
-  const setRange = (next: DayRange) => onQueryChange({ ...query, range: next })
-  const toggleLabel = (id: string) =>
-    onQueryChange({
-      ...query,
-      labelIds: labelIds.includes(id) ? labelIds.filter((other) => other !== id) : [...labelIds, id],
+  // Each change builds on the one before, not on this render: an agent's steps, like Month then
+  // Previous period, run back to back before the page renders between them.
+  // Synced by value, not identity: the default week is a new array each render, and a render in
+  // between, from something else, mustn't put back a range a step has already moved on from.
+  const latest = useRef({ range, labelIds })
+  const shownKey = `${range.join()}|${labelIds.join()}`
+  useLayoutEffect(() => {
+    latest.current = { range, labelIds }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownKey])
+  const change = (next: { range: DayRange; labelIds: string[] }) => {
+    latest.current = next
+    onQueryChange(next)
+  }
+  const setRange = (next: DayRange | ((current: DayRange) => DayRange)) =>
+    change({
+      ...latest.current,
+      range: typeof next === "function" ? next(latest.current.range) : next,
     })
+  const toggleLabel = (id: string) => {
+    const current = latest.current.labelIds
+    change({
+      ...latest.current,
+      labelIds: current.includes(id) ? current.filter((other) => other !== id) : [...current, id],
+    })
+  }
 
   // A day pressed in the chart: open it in the list, go there, and light it up once it's in view,
   // so the eye lands on it. The light fades on its own; a press on another bar moves it there.
@@ -338,7 +365,7 @@ function HistoryPeriod({
             now={now}
             labelIds={labelIds}
             onToggleLabel={toggleLabel}
-            onClearLabels={() => onQueryChange({ ...query, labelIds: [] })}
+            onClearLabels={() => change({ ...latest.current, labelIds: [] })}
             onPickDay={goToDay}
             onPickRange={setRange}
           />

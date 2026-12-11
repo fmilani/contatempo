@@ -1,11 +1,14 @@
 "use client"
 
 import { Button } from "@ui-sdk/react/button"
+import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { writesSettled } from "@/app/actions"
 import { createApi, type Api, type Entry, type Label } from "@/lib/api"
 import { createLocalApi } from "@/lib/local-api"
+import { requestStart } from "@/lib/start-intent"
 import { createClient } from "@/lib/supabase/client"
 import { dateKey, durationOf, formatClock, formatDuration, rangeToInstants } from "@/lib/time"
 import { DescriptionText } from "./description-input"
@@ -95,6 +98,22 @@ function HomeToday() {
   const total = (day?.finished ?? 0) + runningToday
   const byId = new Map((day?.labels ?? []).map((label) => [label.id, label]))
 
+  // S, as everywhere in the app: starts a timer, going to Today as the play button does, or stops
+  // the one running. Only once the page knows which: before that, S does nothing.
+  const router = useRouter()
+  useShortcut(
+    "s",
+    () => {
+      if (running) return void stop()
+      requestStart()
+      router.push("/today")
+    },
+    { description: "Start or stop the timer", when: () => day !== null }
+  )
+  const hint = useShortcutHint("s")
+  // useShortcutHint wraps the keys in invisible direction marks, which show as boxes.
+  const key = hint.text.replace(/[\u2066-\u2069]/g, "")
+
   async function stop() {
     if (!api || !running) return
     const at = new Date().toISOString()
@@ -127,7 +146,12 @@ function HomeToday() {
             )}
           </span>
           <span className="home-timer-actions">
-            <Button data-variant="solid" className="home-timer-stop" onClick={stop}>
+            <Button
+              data-variant="solid"
+              className="home-timer-stop"
+              aria-keyshortcuts={hint.ariaKeyshortcuts}
+              onClick={stop}
+            >
               <StopIcon />
               Stop
             </Button>
@@ -138,7 +162,8 @@ function HomeToday() {
         <PlayButton />
       )}
       {/* Its line is kept while today is read, so the page doesn't shift when it fills in. Before
-          anything was ever tracked here, it says how to start instead. */}
+          anything was ever tracked here, it says how to start instead. The key hint is for a
+          keyboard: screen readers have it from the button's aria-keyshortcuts. */}
       <p className="home-total" aria-live="polite">
         {day && now ? (
           day.tracked ? (
@@ -149,6 +174,9 @@ function HomeToday() {
             "Press play to start tracking."
           )
         ) : null}
+      </p>
+      <p className="home-key" aria-hidden="true">
+        or press <kbd>{key}</kbd> to {running ? "stop" : "start"}
       </p>
       <nav aria-label="Pages" className="home-pages">
         <Button render={<Link href="/today" prefetch />}>

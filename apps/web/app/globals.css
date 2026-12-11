@@ -136,6 +136,32 @@ body {
   }
 }
 
+/* The S hint, for a keyboard: touch screens have none, so it's left off there. */
+.home-key {
+  margin: -1.25rem 0 0;
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+
+  & kbd {
+    display: inline-block;
+    min-width: 1.375rem;
+    padding: 0 0.3125rem;
+    border: 1px solid var(--ui-border);
+    border-bottom-width: 2px;
+    border-radius: 0.3125rem;
+    background: var(--ui-muted);
+    color: var(--ui-foreground);
+    font: inherit;
+    font-weight: 600;
+    line-height: 1.375rem;
+    text-align: center;
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    display: none;
+  }
+}
+
 /* The app's two pages, as quiet buttons with their tab icons. */
 .home-pages {
   display: flex;

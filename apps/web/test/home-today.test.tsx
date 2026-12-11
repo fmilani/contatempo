@@ -7,6 +7,9 @@ import { createFakeApi } from "./fake-api"
 // The home page reads from this browser when signed out; the fake stands in for it.
 let fake = createFakeApi()
 mock.module("@/lib/local-api", () => ({ createLocalApi: () => fake.api }))
+// Where S goes when it starts a timer: to Today, like the play button.
+const pushed: string[] = []
+mock.module("next/navigation", () => ({ useRouter: () => ({ push: (href: string) => pushed.push(href) }) }))
 
 const { HomeToday } = await import("@/components/home-today")
 
@@ -15,6 +18,8 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 
 afterEach(() => {
   fake = createFakeApi()
+  pushed.length = 0
+  sessionStorage.clear()
 })
 
 test("idle: the play button, today's total, and the two pages", async () => {
@@ -80,4 +85,37 @@ test("with entries from before but none today, it shows today's zero", async () 
   render(<HomeToday />)
   await waitFor(() => expect(screen.getByText(/today/).textContent).toBe("0s today"))
   expect(screen.queryByText("Press play to start tracking.")).toBeNull()
+})
+
+test("S starts a timer from the home page, going to Today as the play button does", async () => {
+  const user = userEvent.setup()
+  render(<HomeToday />)
+  await screen.findByText("Press play to start tracking.")
+  expect(screen.getByText(/or press/).textContent).toBe("or press S to start")
+  expect(screen.getByRole("link", { name: "Start tracking" }).getAttribute("aria-keyshortcuts")).toBe("S")
+
+  await user.keyboard("s")
+  expect(pushed).toEqual(["/today"])
+  // The ask Today takes, to start from the moment S was pressed.
+  expect(sessionStorage.getItem("contatempo:start")).not.toBeNull()
+})
+
+test("S stops a running timer on the home page", async () => {
+  const running: Entry = {
+    id: "r",
+    description: "Deep work",
+    labelIds: [],
+    startedAt: minutesAgo(Math.min(5, new Date().getHours() * 60 + new Date().getMinutes())),
+    endedAt: null,
+  }
+  fake = createFakeApi({ labels: [], entries: [running] })
+  const user = userEvent.setup()
+  render(<HomeToday />)
+  await screen.findByRole("region", { name: "Timer" })
+  expect(screen.getByText(/or press/).textContent).toBe("or press S to stop")
+
+  await user.keyboard("s")
+  expect(await screen.findByRole("link", { name: "Start tracking" })).toBeTruthy()
+  await waitFor(() => expect(fake.entries()[0].endedAt).not.toBeNull())
+  expect(pushed).toEqual([])
 })

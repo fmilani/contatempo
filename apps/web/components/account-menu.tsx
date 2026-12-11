@@ -201,4 +201,4 @@ function AccountMenu({
   )
 }
 
-export { AccountMenu, initials }
+export { AccountMenu, initials, useProfile }

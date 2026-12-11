@@ -65,6 +65,40 @@ body {
   letter-spacing: -0.025em;
 }
 
+/* The account menu in the home page's corner, where the app's header has it. */
+.home-account {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 0.75rem);
+  right: 1rem;
+}
+
+/* Under the play button: who's signed in, or that tracking stays in this browser. It keeps its
+   line while the browser reads the session, so the page doesn't shift when it fills in. */
+.home-status {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--ui-muted-foreground);
+  font-size: 0.875rem;
+  text-align: center;
+
+  & strong {
+    color: var(--ui-foreground);
+    font-weight: 600;
+  }
+
+  & a {
+    color: var(--ui-foreground);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+@media (max-width: 30rem) {
+  .home-status-email {
+    display: none;
+  }
+}
+
 .home-play {
   width: 5rem;
   height: 5rem;

@@ -133,7 +133,9 @@ function AccountMenu({
         aria-label={profile ? `Account: ${profile.name}` : "Account"}
         title={profile ? profile.email : "Account"}
       >
-        <Avatar className="account-avatar">
+        {/* The button is named for the account; the picture is decoration, hidden from screen
+            readers and agents, so it isn't a second, nameless control. */}
+        <Avatar className="account-avatar" aria-hidden="true">
           {profile?.picture ? (
             // Google's pictures refuse requests that send this site's address as the referrer.
             <AvatarImage src={profile.picture} alt="" referrerPolicy="no-referrer" />

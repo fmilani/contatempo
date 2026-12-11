@@ -9,7 +9,10 @@
     "lint": "eslint",
     "check-types": "next typegen && tsc --noEmit",
     "test": "bun test",
-    "test:integration": "bun integration/run.ts"
+    "test:integration": "bun integration/run.ts",
+    "prod:signin": "bun prod/agent.ts signin",
+    "prod:seed": "bun prod/agent.ts seed",
+    "prod:smoke": "bun prod/agent.ts smoke"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

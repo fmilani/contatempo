@@ -261,11 +261,23 @@ async function smoke() {
   const check = (name: string, ok: boolean, detail?: unknown) => {
     checks.push({ name, ok, detail: ok ? undefined : JSON.stringify(detail)?.slice(0, 300) })
   }
+  // Whether a timer runs, as the database has it, through the test account's session: on any
+  // page, the home page included, which has no WebMCP tools of its own.
+  const serverRunning = async () => {
+    const { call } = await rest()
+    return (await call<unknown[]>("GET", "/rest/v1/time_entries?select=id&ended_at=is.null")).length > 0
+  }
+  const tools = { open, tool, evaluate, browser, check, sleep, serverRunning }
   const pages = await import("./smoke-pages")
-  await pages.run({ open, tool, evaluate, browser, check, sleep })
+  await pages.run(tools)
+  // Then page to page, in one page load, as a person moves through the app.
+  const navigation = await import("./smoke-navigation")
+  await navigation.run(tools)
 
-  // Leave the account as seeded, with nothing running.
-  tool("stop_timer")
+  // Leave the account as seeded, with nothing running. Through the account, not a page's tool: the
+  // run can end on the home page, which has none.
+  const { call } = await rest()
+  await call("POST", "/rest/v1/rpc/stop_timer", {})
   const failed = checks.filter((each) => !each.ok)
   for (const each of checks) console.log(`${each.ok ? "✓" : "✗"} ${each.name}${each.detail ? `  ${each.detail}` : ""}`)
   console.log(failed.length ? `\n${failed.length} of ${checks.length} checks failed.` : `\nAll ${checks.length} checks passed.`)

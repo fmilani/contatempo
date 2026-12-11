@@ -56,17 +56,24 @@ body {
   min-height: 100dvh;
 }
 
+/* At the very bottom, one row: the credit on the left and the build on the right. On the app's
+   pages the tab bar floats at the bottom: on phones the row sits above it, keeping room for it. */
 .site-footer {
-  padding: 1.5rem 1rem calc(1.5rem + env(safe-area-inset-bottom));
-
-  /* Under the app's pages the tab bar floats at the bottom: the footer leaves room for it, so
-     scrolled all the way down it shows above the bar. */
-  body:has(.page-tabs) & {
-    padding-bottom: calc(var(--tab-bar-space) + 0.5rem);
-  }
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom));
   color: var(--ui-muted-foreground);
-  font-size: 0.8125rem;
-  text-align: center;
+  font-size: 0.75rem;
+  line-height: 1.4;
+
+  body:has(.page-tabs) & {
+    padding-bottom: var(--tab-bar-space);
+  }
 
   & a {
     color: var(--ui-foreground);
@@ -76,17 +83,29 @@ body {
 
   & p {
     margin: 0;
+    white-space: nowrap;
+  }
+
+  /* Wide enough for both beside the bar: a gap as wide as the tab bar between them. The row is
+     as tall as the bar and as far from the bottom, so scrolled all the way down the three line
+     up, and it needs no room of its own above the bar. */
+  @media (min-width: 31rem) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--tab-bar-width) minmax(0, 1fr);
+    min-height: calc(var(--tab-bar-height) + var(--tab-bar-gap) * 2);
+    padding-block: var(--tab-bar-gap) calc(var(--tab-bar-gap) + env(safe-area-inset-bottom));
+
+    body:has(.page-tabs) & {
+      padding-bottom: calc(var(--tab-bar-gap) + env(safe-area-inset-bottom));
+    }
   }
 }
 
-/* The build's line, under the credit: smaller, and its digits all one width. It keeps its height
-   while the browser fills in the date, so nothing moves. */
+/* The build, on the right, its digits all one width so the time doesn't shift as it changes. */
 .site-build {
-  min-height: 1.5em;
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
+  grid-column: 3;
+  text-align: end;
   font-variant-numeric: tabular-nums;
-  opacity: 0.8;
 }
 
 /* The home page: the name and the play button, centered on the screen. */
@@ -461,6 +480,9 @@ a[data-slot="button"] {
   --tab-bar-height: 3.5rem;
   --tab-bar-gap: 0.75rem;
   --tab-bar-space: calc(var(--tab-bar-height) + var(--tab-bar-gap) * 2 + env(safe-area-inset-bottom));
+  /* Its two 4rem tabs, the gap between them, its padding and its border: the footer leaves this
+     much room in its middle for it. */
+  --tab-bar-width: calc(4rem * 2 + 0.25rem + 0.375rem * 2 + 2px);
 }
 
 .app-page {

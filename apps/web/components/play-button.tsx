@@ -14,7 +14,7 @@ function PlayButton() {
       data-variant="solid"
       className="home-play"
       aria-label="Start tracking"
-      render={<Link href="/track" prefetch onNavigate={() => requestStart()} />}
+      render={<Link href="/today" prefetch onNavigate={() => requestStart()} />}
     >
       <PlayIcon />
     </Button>

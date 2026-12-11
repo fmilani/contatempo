@@ -4,17 +4,18 @@ import { Button } from "@ui-sdk/react/button"
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react"
 import { toast } from "@ui-sdk/react/toast"
 import type { ReportResult } from "@/app/report-action"
-import { inFilter, type Api, type Entry } from "@/lib/api"
+import { inFilter, type Api, type Entry, type Label } from "@/lib/api"
 import { readableDescription } from "@/lib/description"
 import { defaultRange, periodOf, previousRange } from "@/lib/period"
 import {
   dateKey,
-  keepRecentDays,
+  durationOf,
+  formatDuration,
   rangeToInstants,
   rangeToInstantsIn,
   type DayRange,
 } from "@/lib/time"
-import { filterKey, serializeHistoryQuery, type HistoryQuery } from "@/lib/history-query"
+import { filterKey, serializeHistoryQuery, type HistoryQuery, type TodayData } from "@/lib/history-query"
 import { EntryDialog, type EntryInput } from "./entry-dialog"
 import { CollapseAllToggle, EntryList, useDayCollapse } from "./entry-list"
 import { HistorySummary } from "./history-summary"
@@ -22,11 +23,9 @@ import { MailIcon } from "./icons"
 import { PeriodPicker } from "./period-picker"
 import { useTrackerStore } from "./timer-slot"
 import { useNow } from "./use-now"
-import { RECENT_DAYS } from "./recent-days"
 import { useTimeZone } from "./time-zone"
 import { useTracker, type TrackerOptions } from "./use-tracker"
 
-export { RECENT_DAYS } from "./recent-days"
 
 type Tracker = ReturnType<typeof useTracker>
 
@@ -81,29 +80,51 @@ const loading = (
   </p>
 )
 
-const recentQuery = { range: null, labelIds: [], days: RECENT_DAYS }
+const noLabels: string[] = []
 
-function TimerView({
+// Today's date in the page's zone, kept current past midnight. The server's, when it rendered the
+// page, so the first render matches its HTML; null on the server without one, until the browser
+// knows.
+function useToday(timeZone: string | undefined, fromServer: string | undefined) {
+  return useSyncExternalStore(
+    (onChange) => {
+      const interval = setInterval(onChange, 60_000)
+      return () => clearInterval(interval)
+    },
+    () => dateKey(new Date(), timeZone),
+    () => fromServer ?? null
+  )
+}
+
+type TodayViewProps = {
+  api: Api
+  takeStartRequest?: () => string | null
+} & Pick<TrackerOptions, "onWritesSettled"> & { initial?: TodayData }
+
+// The Today page: how much was tracked today, the running timer counting with it, and today's
+// entries. The timer itself is in the header. Past midnight it moves on to the new day.
+function TodayView(props: TodayViewProps) {
+  const timeZone = useTimeZone()
+  const today = useToday(timeZone, props.initial?.today)
+  if (today === null) return loading
+  return <TodayList key={today} {...props} today={today} />
+}
+
+function TodayList({
   api,
-  initialRecent,
+  initial,
   onWritesSettled,
   takeStartRequest,
-}: { api: Api; takeStartRequest?: () => string | null } & Pick<
-  TrackerOptions,
-  "initialRecent" | "onWritesSettled"
->) {
-  const tracker = useTracker(api, recentQuery, { initialRecent, onWritesSettled })
-  const timeZone = useTimeZone()
+  today,
+}: TodayViewProps & { today: string }) {
+  const tracker = useTracker(api, { range: [today, today], labelIds: noLabels }, { initial, onWritesSettled })
   const editing = useEntryEditing(tracker)
-  const { labels, running } = tracker
-  // The running timer heads the list, and its day is one of the recent days, so on Stop its row
-  // simply becomes a finished one instead of the list growing a day.
-  const entries =
-    tracker.entries && running
-      ? keepRecentDays([running, ...tracker.entries], RECENT_DAYS, timeZone)
-      : tracker.entries
-  const now = useNow(running !== null)
-  const collapse = useDayCollapse(entries)
+  const { labels, running, filter } = tracker
+  // The running timer heads the list when it started today, and counts in the total.
+  const live = running && inFilter(running, filter) ? running : null
+  const entries = tracker.entries ? (live ? [live, ...tracker.entries] : tracker.entries) : null
+  const now = useNow(live !== null)
+  const total = entries?.reduce((sum, entry) => sum + durationOf(entry, now), 0) ?? 0
 
   // Opened from the home page's play button: start, timed from the tap, through the header, so
   // its description takes focus as a Start pressed there would. Asked once the page knows whether
@@ -123,29 +144,45 @@ function TimerView({
 
   return (
     <>
-      <section aria-labelledby="recent-heading" className="flex flex-col gap-4">
-        <div className="flex items-center justify-between">
-          <h1 id="recent-heading" className="text-lg font-semibold">
-            Recent
-          </h1>
-          {entries?.length ? <CollapseAllToggle collapse={collapse} /> : null}
+      <section aria-labelledby="today-heading" className="flex flex-col gap-4">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h1 id="today-heading" className="history-caption">
+              Today
+            </h1>
+            <p className="history-total" aria-describedby="today-heading">
+              {formatDuration(total)}
+            </p>
+          </div>
+          <Button onClick={editing.addEntry}>Add entry</Button>
         </div>
         {entries === null ? (
           loading
         ) : entries.length > 0 ? (
-          <EntryList
-            entries={entries}
-            labels={labels}
-            {...editing.listProps}
-            now={now}
-            collapse={collapse}
-          />
+          <TodayEntries entries={entries} labels={labels} listProps={editing.listProps} now={now} />
         ) : (
-          <p className="text-(--ui-muted-foreground)">Nothing tracked yet. Press Start to begin.</p>
+          <p className="text-(--ui-muted-foreground)">Nothing tracked today. Press Start to begin.</p>
         )}
       </section>
       {editing.dialogs}
     </>
+  )
+}
+
+// Today's entries, one day of them, so the list has no day headers to collapse: just the rows.
+function TodayEntries({
+  entries,
+  labels,
+  listProps,
+  now,
+}: {
+  entries: Entry[]
+  labels: Label[]
+  listProps: ReturnType<typeof useEntryEditing>["listProps"]
+  now: number
+}) {
+  return (
+    <EntryList entries={entries} labels={labels} {...listProps} now={now} singleDay />
   )
 }
 
@@ -166,21 +203,7 @@ type HistoryViewProps = {
   onEmailReport?: EmailReport
 } & TrackerOptions
 
-// Today's date in the page's zone, kept current past midnight. The server's, when it rendered the
-// page, so the first render matches its HTML; null on the server without one, until the browser
-// knows.
-function useToday(timeZone: string | undefined, fromServer: string | undefined) {
-  return useSyncExternalStore(
-    (onChange) => {
-      const interval = setInterval(onChange, 60_000)
-      return () => clearInterval(interval)
-    },
-    () => dateKey(new Date(), timeZone),
-    () => fromServer ?? null
-  )
-}
 
-const noLabels: string[] = []
 
 // The History page: a period, how much was tracked in it against the one before, by day and by
 // label, and its entries. Without dates in the URL it shows this week. Labels filter the list
@@ -412,4 +435,4 @@ function usePreviousEntries(
   return state?.key === key ? state.entries : null
 }
 
-export { HistoryView, TimerView }
+export { HistoryView, TodayView }

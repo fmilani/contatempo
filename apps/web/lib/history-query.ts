@@ -46,6 +46,10 @@ export type HistoryData = {
   previous?: import("./api").Entry[]
 }
 
+// What the server gives the Today page to start with: History's data for today, plus the running
+// timer, read fresh again by the page, since it may have changed elsewhere.
+export type TodayData = HistoryData & { timeZone: string; today: string; running: import("./api").Entry | null }
+
 export function filterKey(from: string | undefined, to: string | undefined, labelIds: string[]) {
   return JSON.stringify([from ?? null, to ?? null, labelIds])
 }

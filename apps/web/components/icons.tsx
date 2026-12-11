@@ -42,7 +42,7 @@ export const MailIcon = () => (
 )
 
 // The page tabs. The current page's icon is filled, the way app tab bars show where you are.
-export const TrackIcon = ({ active = false }: { active?: boolean }) => (
+export const TodayIcon = ({ active = false }: { active?: boolean }) => (
   <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="13.5" r="8" fill={active ? "currentColor" : "none"} />
     <path d="M12 9.5v4l2.5 2" stroke={active ? "var(--ui-background)" : "currentColor"} />

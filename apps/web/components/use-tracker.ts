@@ -2,16 +2,9 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { matchesFilter, type Api, type Entry } from "@/lib/api"
-import { filterKey, type HistoryData } from "@/lib/history-query"
-import { listRecentDays, type RecentData } from "@/lib/recent"
+import { filterKey, type HistoryData, type TodayData } from "@/lib/history-query"
 import { readFailed } from "@/lib/tracker-store"
-import {
-  dateKey,
-  keepRecentDays,
-  rangeToInstants,
-  rangeToInstantsIn,
-  type DayRange,
-} from "@/lib/time"
+import { rangeToInstants, rangeToInstantsIn, type DayRange } from "@/lib/time"
 import { useTimeZone } from "./time-zone"
 import { useTimerState, useTrackerStore } from "./timer-slot"
 
@@ -20,16 +13,14 @@ const byNewest = (a: Entry, b: Entry) =>
 
 // A page's entries, and the app's labels and running timer, which live in the layout's store
 // (lib/tracker-store.ts) so every page and the header share them. The page keeps only its own
-// list: the entries its filters match, or Recent's days. Changes go through the store's one
-// queue; the ones that touch entries come back here to be placed in the list.
-// `days` lists the entries of that many most recent days with entries, instead of filtering.
-export type TrackerQuery = { range: DayRange | null; labelIds: string[]; days?: number }
+// list: the entries of its days and labels. Changes go through the store's one queue; the ones
+// that touch entries come back here to be placed in the list.
+export type TrackerQuery = { range: DayRange | null; labelIds: string[] }
 
 export type TrackerOptions = {
-  // Labels and entries the server already read for these filters. The page starts with them.
-  initial?: HistoryData
-  // The Timer page's: labels, Recent's days and the running timer, read in the page's time zone.
-  initialRecent?: RecentData
+  // Labels and entries the server already read for these days, and on Today the running timer too.
+  // The page starts with them.
+  initial?: HistoryData | TodayData
   // Called once a run of writes reaches the server, so cached pages can be cleared.
   onWritesSettled?: () => void
 }
@@ -40,11 +31,11 @@ const noEntries: Entry[] = []
 function useTracker(
   api: Api,
   query: TrackerQuery,
-  { initial, initialRecent, onWritesSettled }: TrackerOptions = {}
+  { initial, onWritesSettled }: TrackerOptions = {}
 ) {
   const store = useTrackerStore()
   const timer = useTimerState() ?? store.get()
-  const { range, days } = query
+  const { range } = query
   const labelIds = query.labelIds ?? noLabels
   // The page's time zone: the user's, from the tz cookie, so days here match the server's.
   const timeZone = useTimeZone()
@@ -56,31 +47,24 @@ function useTracker(
   // The server's data fits only when it read the same instants: on a first visit it may not have
   // known the time zone yet.
   const seeded = initial?.filterKey === filterKey(from, to, labelIds) ? initial : undefined
-  // Recent's days fit only when the server read them in the same zone the page shows.
-  const seededRecent =
-    days !== undefined && initialRecent?.timeZone === timeZone ? initialRecent : undefined
-  const [entries, setEntries] = useState<Entry[] | null>(
-    () => seededRecent?.entries ?? seeded?.entries ?? null
-  )
+  const [entries, setEntries] = useState<Entry[] | null>(() => seeded?.entries ?? null)
   const entriesRef = useRef(entries)
   // The last change from the store this list has, so one shown again after being hidden gets the
   // ones it missed. A list read from the server has them all as of when the read began.
   const [startSeq] = useState(() => store.seq())
   const seen = useRef(startSeq)
-  const startsSeeded = useRef(seeded !== undefined || seededRecent !== undefined)
+  const startsSeeded = useRef(seeded !== undefined)
 
   const commit = (next: Entry[] | null) => {
     entriesRef.current = next
     setEntries(next)
   }
 
-  // Where this page lists an entry: by newest, if its filters match, and for Recent only within
-  // its days.
+  // Where this page lists an entry: by newest, if its days and labels match.
   const place = (list: Entry[], entry: Entry) => {
     const rest = list.filter((other) => other.id !== entry.id)
     if (!matchesFilter(entry, { from, to, labelIds })) return rest
-    const sorted = [...rest, entry].sort(byNewest)
-    return days ? keepRecentDays(sorted, days, timeZone) : sorted
+    return [...rest, entry].sort(byNewest)
   }
   const placeRef = useRef(place)
   useLayoutEffect(() => {
@@ -88,10 +72,7 @@ function useTracker(
   })
 
   const load = useCallback(async () => {
-    // Recent's days, or the entries the filters match. Out here rather than inline, since the
-    // React Compiler can't yet compile a conditional inside a try block.
-    const readEntries = () =>
-      days ? listRecentDays(api, days, timeZone) : api.listEntries({ from, to, labelIds })
+    const readEntries = () => api.listEntries({ from, to, labelIds })
     while (true) {
       const token = store.beginRead()
       const asOf = store.seq()
@@ -109,7 +90,7 @@ function useTracker(
       }
       return
     }
-  }, [api, store, from, to, labelIds, days, timeZone])
+  }, [api, store, from, to, labelIds])
 
   const loadRef = useRef(load)
   useLayoutEffect(() => {
@@ -125,8 +106,9 @@ function useTracker(
   // changes, and catches up on the ones it missed while Next kept it hidden.
   useLayoutEffect(() => {
     store.bind(api)
-    if (seededRecent) store.seed({ labels: seededRecent.labels, running: seededRecent.running })
-    else if (seeded) store.seed({ labels: seeded.labels })
+    if (seeded) {
+      store.seed({ labels: seeded.labels, running: (seeded as Partial<TodayData>).running })
+    }
     const attached = store.attach(
       {
         apply(change, at) {
@@ -154,20 +136,6 @@ function useTracker(
     void load()
   }, [load])
 
-  // Whether removing `id` from the list empties its day, so Recent must read again for an older
-  // day to take its place. Changes inside a day, or that only add, keep the list right by
-  // themselves: place() inserts and trims it.
-  const leavesDayEmpty = (id: string, nextStartedAt?: string) => {
-    if (days === undefined) return false
-    const listed = entriesRef.current?.find((entry) => entry.id === id)
-    if (!listed) return false
-    const day = dateKey(new Date(listed.startedAt), timeZone)
-    if (nextStartedAt && dateKey(new Date(nextStartedAt), timeZone) === day) return false
-    return !entriesRef.current?.some(
-      (entry) => entry.id !== id && dateKey(new Date(entry.startedAt), timeZone) === day
-    )
-  }
-
   return {
     labels: timer.labels,
     running: timer.running,
@@ -178,14 +146,8 @@ function useTracker(
     stop: store.stop,
     setDetails: store.setDetails,
     createLabel: store.createLabel,
-    saveEntry(entry: Entry, create: boolean) {
-      // New times that move an entry off a recent day can empty it: an older one takes its place.
-      store.saveEntry(entry, create, !create && leavesDayEmpty(entry.id, entry.startedAt))
-    },
-    deleteEntry(id: string) {
-      // Recent reads again when the delete empties a day, so an older day takes its place.
-      store.deleteEntry(id, leavesDayEmpty(id))
-    },
+    saveEntry: (entry: Entry, create: boolean) => store.saveEntry(entry, create),
+    deleteEntry: (id: string) => store.deleteEntry(id),
   }
 }
 

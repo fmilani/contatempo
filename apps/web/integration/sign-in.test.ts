@@ -106,7 +106,7 @@ async function signOut(page: Page) {
 test("signed out, the app works, keeping its entries in the browser", async () => {
   const context = await browser.newContext()
   const page = await context.newPage()
-  for (const path of ["/track", "/history"]) {
+  for (const path of ["/today", "/history"]) {
     await page.goto(`${appUrl}${path}`)
     expect(new URL(page.url()).pathname, path).toBe(path)
   }
@@ -114,7 +114,7 @@ test("signed out, the app works, keeping its entries in the browser", async () =
   // The play button starts a timer at once, with no account.
   await page.goto(`${appUrl}/`)
   await page.getByRole("link", { name: "Start tracking" }).click()
-  await page.waitForURL((url) => url.pathname === "/track")
+  await page.waitForURL((url) => url.pathname === "/today")
   await page.getByRole("button", { name: "Stop timer" }).click()
   await page.getByRole("button", { name: "Start timer" }).waitFor()
   await waitSignedOut(page)
@@ -131,7 +131,7 @@ test("signing in moves what was tracked in the browser into the account", async 
   const page = await context.newPage()
   const email = newEmail("move")
 
-  await page.goto(`${appUrl}/track`)
+  await page.goto(`${appUrl}/today`)
   await page.getByRole("button", { name: "Start timer" }).click()
   await page.getByRole("button", { name: "Stop timer" }).click()
   await page.getByRole("button", { name: "Start timer" }).waitFor()
@@ -146,9 +146,9 @@ test("signing in moves what was tracked in the browser into the account", async 
   await poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length, (value) => value === 1)
   // Moved, not copied: signed out again, this browser starts empty.
   await signOut(page)
-  await page.goto(`${appUrl}/track`)
+  await page.goto(`${appUrl}/today`)
   await waitSignedOut(page)
-  await page.getByText("Nothing tracked yet").waitFor()
+  await page.getByText("Nothing tracked today").waitFor()
   await context.close()
 })
 
@@ -165,13 +165,13 @@ test("a magic link signs a new person in, and they land on the timer", async () 
 
   await page.goto(link)
   await page.getByRole("button", { name: "Start timer" }).waitFor()
-  expect(new URL(page.url()).pathname).toBe("/track")
+  expect(new URL(page.url()).pathname).toBe("/today")
   const id = await userIdOf(email)
   expect(id).toBeTruthy()
 
   // Signed in, the login page sends you back to the app, and the session survives a reload.
   await page.goto(`${appUrl}/login`)
-  expect(new URL(page.url()).pathname).toBe("/track")
+  expect(new URL(page.url()).pathname).toBe("/today")
   await page.reload()
   await page.getByRole("button", { name: "Start timer" }).waitFor()
 
@@ -184,13 +184,13 @@ test("a magic link signs a new person in, and they land on the timer", async () 
   await page.getByRole("button", { name: "Stop timer" }).click()
   await page.goto(`${appUrl}/`)
   await page.getByRole("link", { name: "Start tracking" }).click()
-  await page.waitForURL((url) => url.pathname === "/track")
+  await page.waitForURL((url) => url.pathname === "/today")
   await page.getByRole("button", { name: "Stop timer" }).waitFor()
   await poll(async () => (await admin().from("time_entries").select("id").eq("user_id", id!)).data?.length, (value) => value === 2)
 
   // Signing out ends the session: the app keeps working, on this browser's records.
   await signOut(page)
-  await page.goto(`${appUrl}/track`)
+  await page.goto(`${appUrl}/today`)
   await waitSignedOut(page)
   await context.close()
 })
@@ -220,7 +220,7 @@ test("a made-up callback code doesn't sign anyone in", async () => {
   await page.goto(`${appUrl}/auth/callback?code=${crypto.randomUUID()}`)
   expect(new URL(page.url()).pathname).toBe("/login")
   await page.getByText(/invalid or has expired/i).waitFor()
-  await page.goto(`${appUrl}/track`)
+  await page.goto(`${appUrl}/today`)
   await waitSignedOut(page)
   await context.close()
 })
@@ -234,7 +234,7 @@ test("signing in again as an existing person reaches the same account", async ()
   await page.getByRole("button", { name: "Start timer" }).waitFor()
   const first = await userIdOf(email)
   await signOut(page)
-  await page.goto(`${appUrl}/track`)
+  await page.goto(`${appUrl}/today`)
   await waitSignedOut(page)
 
   await page.goto(signInLink(await requestLink(page, email)))

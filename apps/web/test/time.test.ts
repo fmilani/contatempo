@@ -5,7 +5,6 @@ import {
   formatClock,
   formatDuration,
   fromLocalInput,
-  keepRecentDays,
   rangeToInstants,
   startOfDay,
   toLocalInput,
@@ -42,14 +41,6 @@ test("finds the start of an instant's local day", () => {
   expect(startOfDay(new Date(2026, 10, 5).toISOString())).toBe(new Date(2026, 10, 5).toISOString())
 })
 
-test("keeps the entries of the first days in a newest-first list, whatever the gaps", () => {
-  const on = (day: number, hour: number) => ({ startedAt: new Date(2026, 10, day, hour).toISOString(), id: `${day}-${hour}` })
-  const list = [on(20, 9), on(20, 8), on(12, 23), on(12, 0), on(1, 10)]
-  expect(keepRecentDays(list, 2).map((entry) => entry.id)).toEqual(["20-9", "20-8", "12-23", "12-0"])
-  expect(keepRecentDays(list, 1).map((entry) => entry.id)).toEqual(["20-9", "20-8"])
-  expect(keepRecentDays([], 2)).toEqual([])
-})
-
 test("a day range in a time zone becomes the instants that zone's days start", async () => {
   const { rangeToInstantsIn, isTimeZone } = await import("@/lib/time")
   expect(rangeToInstantsIn(["2026-11-10", "2026-11-12"], "America/Sao_Paulo")).toEqual({
@@ -79,9 +70,4 @@ test("days and their starts can be read in a given time zone", () => {
   expect(dateKey(late, "Asia/Tokyo")).toBe("2026-11-28")
   expect(startOfDay(late.toISOString(), "Asia/Tokyo")).toBe("2026-11-27T15:00:00.000Z")
   expect(startOfDay(late.toISOString(), "America/Sao_Paulo")).toBe("2026-11-27T03:00:00.000Z")
-
-  // The same entries fall into different days, so a zone keeps different ones.
-  const entries = ["2026-11-27T23:30:00Z", "2026-11-27T10:00:00Z", "2026-11-26T10:00:00Z"].map((startedAt) => ({ startedAt }))
-  expect(keepRecentDays(entries, 2, "UTC")).toHaveLength(3)
-  expect(keepRecentDays(entries, 2, "Asia/Tokyo")).toHaveLength(2)
 })

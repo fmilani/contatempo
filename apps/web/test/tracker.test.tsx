@@ -6,8 +6,7 @@ import { useState, type ReactNode } from "react"
 import { HeaderTimer } from "@/components/header-timer"
 import { TrackerProvider } from "@/components/timer-slot"
 import { expect, setSystemTime, test, vi } from "bun:test"
-import { HistoryView, RECENT_DAYS, TimerView, type EmailReport } from "@/components/tracker"
-import { RECENT_PAGE } from "@/lib/recent"
+import { HistoryView, TodayView, type EmailReport } from "@/components/tracker"
 import { emptyHistoryQuery, type HistoryQuery } from "@/lib/history-query"
 import type { Entry, Label } from "@/lib/api"
 import { createFakeApi } from "./fake-api"
@@ -40,13 +39,27 @@ function WithHeader({ children }: { children: ReactNode }) {
   )
 }
 
+// The same entries on today, early in the morning, for the Today page, which lists today only:
+// Write report 1:00–2:30, Invoices 2:40–3:10, Planning 3:20–4:20, and an untitled one 4:30–4:45.
+const todayAt = (hour: number, minute = 0) => {
+  const date = new Date()
+  date.setHours(hour, minute, 0, 0)
+  return date.toISOString()
+}
+const todays: Entry[] = [
+  { ...entries[0], startedAt: todayAt(1), endedAt: todayAt(2, 30) },
+  { ...entries[1], startedAt: todayAt(2, 40), endedAt: todayAt(3, 10) },
+  { ...entries[2], startedAt: todayAt(3, 20), endedAt: todayAt(4, 20) },
+  { ...entries[3], startedAt: todayAt(4, 30), endedAt: todayAt(4, 45) },
+]
+
 // Bun's fake timers take Vitest's options, shouldAdvanceTime and toFake, which its types leave out.
 const useFakeTimers = (options: { shouldAdvanceTime?: boolean; toFake?: string[] }) =>
   (vi.useFakeTimers as (options: object) => void)(options)
 
-// The timer page: the start/stop card and the most recent entries.
+// The Today page, with the header and its timer: today's total and entries.
 async function setup(
-  seed = { labels: [work, admin], entries },
+  seed = { labels: [work, admin], entries: todays },
   takeStartRequest?: () => string | null
 ) {
   const fake = createFakeApi(seed)
@@ -54,12 +67,12 @@ async function setup(
   render(
     <>
       <WithHeader>
-        <TimerView api={fake.api} takeStartRequest={takeStartRequest} />
+        <TodayView api={fake.api} takeStartRequest={takeStartRequest} />
       </WithHeader>
       <OverlayHost />
     </>
   )
-  await screen.findByRole("heading", { name: "Recent" })
+  await screen.findByRole("heading", { name: "Today" })
   await waitFor(() => expect(screen.queryByText("Loading entries…")).toBeNull())
   return { ...fake, user }
 }
@@ -103,7 +116,7 @@ async function setupHistory(
   return { ...fake, user, queries }
 }
 
-const recent = () => within(screen.getByRole("region", { name: "Recent" }))
+const today = () => within(screen.getByRole("region", { name: "Today" }))
 // The list of days, where the entries are; the running one is also in the header.
 const dayList = () => within(screen.getByRole("list", { name: "Entries by day" }))
 
@@ -174,8 +187,8 @@ test("idle, the header has the name and Start; running, the timer takes its plac
   // Labels are typed into the description: there's no labels button.
   expect(screen.queryByRole("button", { name: /labels/i })).toBeNull()
   // The new timer is the first entry in Recent.
-  expect(recent().queryByText("Nothing tracked yet. Press Start to begin.")).toBeNull()
-  expect(recent().getByText("No description").closest("[data-running]")).not.toBeNull()
+  expect(today().queryByText("Nothing tracked yet. Press Start to begin.")).toBeNull()
+  expect(today().getByText("No description").closest("[data-running]")).not.toBeNull()
 })
 
 test("the description saves while the timer runs, and Stop saves what was just typed", async () => {
@@ -195,7 +208,7 @@ test("the description saves while the timer runs, and Stop saves what was just t
   expect(await screen.findByRole("button", { name: "Start timer" })).toBeTruthy()
   expect(entries()[0]).toMatchObject({ description: "Deep work and review" })
   expect(entries()[0].endedAt).not.toBeNull()
-  expect(recent().getByText("Deep work and review")).toBeTruthy()
+  expect(today().getByText("Deep work and review")).toBeTruthy()
   // The header is back to the name and Start.
   expect(screen.queryByRole("timer")).toBeNull()
 })
@@ -360,7 +373,7 @@ test("an agent can find every control, start and stop a timer, and needs a perso
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
   const labels = components.map((entry) => entry.label)
-  for (const label of ["Start timer", "Collapse all days"]) {
+  for (const label of ["Start timer", "Add entry"]) {
     expect(labels, `${label} is missing from the snapshot`).toContain(label)
   }
   expect(labels.some((label) => label?.startsWith("Change description of Invoices at"))).toBe(true)
@@ -389,7 +402,6 @@ test("an agent can find every control, start and stop a timer, and needs a perso
   await screen.findByRole("button", { name: "Start timer" })
   expect(stored().every((entry) => entry.endedAt !== null)).toBe(true)
 
-  // Planning's day is still among the recent ones now that today has an entry.
   const remove = { steps: [{ ref: "Delete Planning", action: "press" }] }
   expect((await agent.act(remove)).ok).toBe(false)
   expect(stored().some((entry) => entry.id === "e3")).toBe(true)
@@ -437,7 +449,7 @@ test("opened without the play button, the timer page doesn't start one", async (
 })
 
 test("start, typing, labels, stop and delete all show before the server answers", async () => {
-  const { user, entries: stored, hold } = await setup({ labels: [work, admin], entries: [entries[1]] })
+  const { user, entries: stored, hold } = await setup({ labels: [work, admin], entries: [todays[1]] })
   const release = hold()
 
   await user.click(screen.getByRole("button", { name: "Start timer" }))
@@ -448,12 +460,12 @@ test("start, typing, labels, stop and delete all show before the server answers"
   await user.click(screen.getByRole("button", { name: "Stop timer" }))
 
   expect(screen.getByRole("button", { name: "Start timer" })).toBeTruthy()
-  expect(recent().getByRole("button", { name: /^Change description of Offline work #Work at/ })).toBeTruthy()
-  expect(recent().getByText("Invoices")).toBeTruthy()
+  expect(today().getByRole("button", { name: /^Change description of Offline work #Work at/ })).toBeTruthy()
+  expect(today().getByText("Invoices")).toBeTruthy()
 
   await deleteRow(user, "Invoices")
   await waitFor(() => expect(screen.queryByText("Invoices")).toBeNull())
-  expect(stored()).toEqual([entries[1]])
+  expect(stored()).toEqual([todays[1]])
 
   release()
   await waitFor(() => expect(stored()).toHaveLength(1))
@@ -600,100 +612,11 @@ test("S does nothing while a dialog is open", async () => {
   expect(stored()).toEqual([entries[1]])
 })
 
-// Entries on three days with a gap between them: one on Nov 1, two on Nov 3 and two on Nov 5.
-const spread: Entry[] = [1, 3, 3, 5, 5].map((day, index) => ({
-  id: `d${index}`,
-  description: `Task ${index}`,
-  labelIds: [],
-  startedAt: at(day, 8 + index),
-  endedAt: at(day, 8 + index, 30),
-}))
-const shownTasks = () => recent().queryAllByText(/^(Task \d+|Now)$/).map((item) => item.textContent)
-const shownDays = () =>
-  within(screen.getByRole("list", { name: "Entries by day" })).getAllByRole("listitem", { name: /2026/ })
 
-test("the timer page lists every entry of the two most recent days with entries, newest first", async () => {
-  await setup({ labels: [], entries: spread })
 
-  expect(shownTasks()).toEqual(["Task 4", "Task 3", "Task 2", "Task 1"])
-  expect(shownDays()).toHaveLength(RECENT_DAYS)
-  expect(screen.queryByRole("region", { name: "Summary" })).toBeNull()
-  expect(screen.queryByRole("combobox", { name: "Filter labels" })).toBeNull()
-})
 
-test("deleting the last entry of a recent day brings the next older day in", async () => {
-  const { user } = await setup({ labels: [], entries: spread.filter((entry) => entry.id !== "d2") })
-  expect(shownTasks()).toEqual(["Task 4", "Task 3", "Task 1"])
 
-  await deleteRow(user, "Task 1")
 
-  await waitFor(() => expect(shownTasks()).toEqual(["Task 4", "Task 3", "Task 0"]))
-})
-
-test("a timer started today makes today a recent day, and Stop doesn't change the list", async () => {
-  const { user, hold } = await setup({ labels: [], entries: spread })
-
-  // Before the server answers: the list on screen has to keep to two days by itself.
-  const release = hold()
-  await user.click(screen.getByRole("button", { name: "Start timer" }))
-  await user.type(timerDescription(), "Now")
-  // The row shows the description once it saves, a moment after typing pauses.
-  await waitFor(() => expect(shownTasks()).toEqual(["Now", "Task 4", "Task 3"]))
-
-  await user.click(screen.getByRole("button", { name: "Stop timer" }))
-  expect(shownTasks()).toEqual(["Now", "Task 4", "Task 3"])
-  release()
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Change description of Now at/ })).toBeTruthy())
-  expect(shownTasks()).toEqual(["Now", "Task 4", "Task 3"])
-})
-
-// Recent should cost one request for its entries, and edits that keep its days shouldn't read again.
-test("Recent loads its days with one request when the newest entries cover them", async () => {
-  const fake = createFakeApi({ labels: [], entries: spread })
-  const listEntries = vi.spyOn(fake.api, "listEntries")
-  render(
-    <WithHeader>
-      <TimerView api={fake.api} />
-    </WithHeader>
-  )
-  await screen.findByRole("heading", { name: "Recent" })
-  await waitFor(() => expect(shownTasks()).toEqual(["Task 4", "Task 3", "Task 2", "Task 1"]))
-
-  expect(listEntries).toHaveBeenCalledTimes(1)
-  expect(listEntries.mock.calls[0][0]).toMatchObject({ limit: RECENT_PAGE })
-})
-
-test("a day busier than one page still shows whole, by looking for where the days start", async () => {
-  // More entries on the newest day than one request holds, then one on an older day.
-  const busy: Entry[] = Array.from({ length: RECENT_PAGE + 5 }, (_, index) => ({
-    id: `b${index}`,
-    description: `Busy ${index}`,
-    labelIds: [],
-    startedAt: at(20, 8, 0, index),
-    endedAt: at(20, 8, 0, index + 1),
-  }))
-  const older: Entry = { ...spread[0], id: "old", description: "Older day", startedAt: at(18, 9), endedAt: at(18, 10) }
-  await setup({ labels: [], entries: [...busy, older] })
-
-  await waitFor(() => expect(recent().getAllByText(/^Busy \d+$/)).toHaveLength(RECENT_PAGE + 5))
-  expect(recent().getByText("Older day")).toBeTruthy()
-})
-
-test("editing an entry within its day doesn't read Recent again", async () => {
-  const { user, api } = await setup({ labels: [], entries: spread })
-  const listEntries = vi.spyOn(api, "listEntries")
-
-  await user.click(descriptionOf("Task 3"))
-  await user.keyboard(" done{Enter}")
-  await deleteRow(user, "Task 4")
-  // Let the writes reach the server, and any read they'd start.
-  await new Promise((resolve) => setTimeout(resolve, 50))
-
-  // Task 3 is still on its day, and Task 4's day still has Task 3: nothing to fetch.
-  expect(listEntries).not.toHaveBeenCalled()
-  expect(descriptionOf("Task 3 done")).toBeTruthy()
-  expect(recent().queryByText("Task 4")).toBeNull()
-})
 
 test("the history page opens with the period and labels from its URL", async () => {
   await setupHistory(undefined, { range: ["2026-11-10", "2026-11-10"], labelIds: ["admin"] })
@@ -825,14 +748,64 @@ test("the running timer is left out when it doesn't match the filters", async ()
   expect(screen.queryByRole("list", { name: "Entries by day" })).toBeNull()
 })
 
-test("the timer page lists the running timer first in Recent, and it keeps counting", async () => {
-  useFakeTimers({ shouldAdvanceTime: true, toFake: ["setInterval", "clearInterval", "Date"] })
-  try {
-    await setup({ labels: [work], entries: [entries[0], runningSince(10)] })
+test("Today lists only today's entries, newest first, under today's total, with no day headers", async () => {
+  const yesterday = { ...entries[0], id: "y", description: "Yesterday's work", startedAt: todayAt(-20), endedAt: todayAt(-19) }
+  await setup({ labels: [work, admin], entries: [...todays, yesterday] })
 
-    const rows = recent().getAllByText(/^(Live work|Write report)$/).map((item) => item.textContent)
+  // 1h 30m + 30m + 1h + 15m.
+  expect(today().getByText("3h 15m")).toBeTruthy()
+  const rows = [...document.querySelectorAll(".entry-row")].map((row) => row.querySelector(".entry-desc")?.textContent)
+  expect(rows).toEqual(["No description", "Planning", "Invoices", "Write report"])
+  expect(screen.queryByText("Yesterday's work")).toBeNull()
+  // One day: no day header to collapse, no collapse-all, and no History filters.
+  expect(screen.queryByRole("list", { name: "Entries by day" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Collapse all days" })).toBeNull()
+  expect(screen.queryByRole("region", { name: "Summary" })).toBeNull()
+})
+
+test("nothing tracked today says so, and the total is zero", async () => {
+  await setup({ labels: [], entries: [{ ...entries[0], startedAt: todayAt(-20), endedAt: todayAt(-19) }] })
+  expect(today().getByText("0s")).toBeTruthy()
+  expect(today().getByText("Nothing tracked today. Press Start to begin.")).toBeTruthy()
+})
+
+test("Today reads its entries with one request, and edits don't read them again", async () => {
+  const fake = createFakeApi({ labels: [work, admin], entries: todays })
+  const listEntries = vi.spyOn(fake.api, "listEntries")
+  const user = userEvent.setup()
+  render(
+    <>
+      <WithHeader>
+        <TodayView api={fake.api} />
+      </WithHeader>
+      <OverlayHost />
+    </>
+  )
+  await waitFor(() => expect(descriptionOf("Invoices")).toBeTruthy())
+  expect(listEntries).toHaveBeenCalledTimes(1)
+
+  await user.click(descriptionOf("Invoices"))
+  await user.keyboard(" done{Enter}")
+  await deleteRow(user, "Planning")
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(listEntries).toHaveBeenCalledTimes(1)
+  expect(descriptionOf("Invoices done")).toBeTruthy()
+})
+
+test("Today lists the running timer first, and it and the total keep counting", async () => {
+  useFakeTimers({ shouldAdvanceTime: true, toFake: ["setInterval", "clearInterval", "Date"] })
+  // Midday, so the timer started 10 minutes ago is today's whatever time the tests run.
+  const midday = new Date()
+  midday.setHours(12, 0, 0, 0)
+  setSystemTime(midday)
+  try {
+    await setup({ labels: [work], entries: [todays[0], runningSince(10)] })
+    // 1h 30m before, and the 10 minutes running.
+    expect(today().getByText("1h 40m")).toBeTruthy()
+
+    const rows = today().getAllByText(/^(Live work|Write report)$/).map((item) => item.textContent)
     expect(rows).toEqual(["Live work", "Write report"])
-    const row = recent().getByText("Live work").closest("[data-entry-id]") as HTMLElement
+    const row = today().getByText("Live work").closest("[data-entry-id]") as HTMLElement
     expect(row.getAttribute("data-running")).toBe("")
     expect(within(row).getByText("10m")).toBeTruthy()
     expect(screen.queryByRole("button", { name: /^Edit Live work/ })).toBeNull()
@@ -841,19 +814,20 @@ test("the timer page lists the running timer first in Recent, and it keeps count
       vi.advanceTimersByTime(3 * 60_000)
     })
     expect(within(row).getByText("13m")).toBeTruthy()
+    expect(today().getByText("1h 43m")).toBeTruthy()
   } finally {
     vi.useRealTimers()
   }
 })
 
-test("what's typed on the timer card shows in its Recent row as it's typed", async () => {
+test("what's typed in the header shows in Today's row as it's typed", async () => {
   const { user } = await setup({ labels: [work], entries: [] })
 
   await user.click(screen.getByRole("button", { name: "Start timer" }))
-  expect(recent().getByText("No description")).toBeTruthy()
+  expect(today().getByText("No description")).toBeTruthy()
   await user.type(screen.getByRole("textbox", { name: "What are you working on?" }), "Planning")
 
-  await waitFor(() => expect(recent().getByText("Planning")).toBeTruthy())
+  await waitFor(() => expect(today().getByText("Planning")).toBeTruthy())
 })
 
 test("days are points on a timeline: named by the day, with arrow keys between them", async () => {
@@ -1009,13 +983,6 @@ test("the toggle follows C and the day headers", async () => {
   expect(collapseAll().getAttribute("aria-pressed")).toBe("true")
 })
 
-test("the timer page has the collapse-all toggle for its recent list", async () => {
-  const { user } = await setup()
-
-  await user.click(collapseAll())
-  expect(expanded().every((value) => value === "false")).toBe(true)
-  expect(recent().queryByText("Write report")).toBeNull()
-})
 
 test("there's no collapse-all toggle without entries", async () => {
   await setupHistory({ labels: [], entries: [] })
@@ -1040,9 +1007,9 @@ test.each(["{Enter}", "{Escape}"])("%s in the description leaves it and saves, s
   expect(screen.getByRole("button", { name: "Start timer" })).toBeTruthy()
 })
 
-test("the timer page has no history button; the History tab is the way there", async () => {
+test("Today has no history button; the History tab is the way there", async () => {
   await setup()
-  expect(await screen.findByRole("heading", { name: "Recent" })).toBeTruthy()
+  expect(await screen.findByRole("heading", { name: "Today" })).toBeTruthy()
   expect(screen.queryByRole("link", { name: /history/i })).toBeNull()
   expect(screen.queryByRole("button", { name: /history/i })).toBeNull()
 })
@@ -1833,21 +1800,6 @@ test("a label used twice in a description is on the entry once", async () => {
   )
 })
 
-test("an entry moved off a recent day it was alone on brings the next older day in", async () => {
-  const { renderHook } = await import("@testing-library/react")
-  const { useTracker } = await import("@/components/use-tracker")
-  // Nov 1 (Task 0), Nov 3 (Tasks 1, 2), Nov 5 (Task 3 alone).
-  const fake = createFakeApi({ labels: [], entries: spread.slice(0, 4) })
-  const query = { range: null, labelIds: [], days: RECENT_DAYS }
-  const { result } = renderHook(() => useTracker(fake.api, query))
-  await waitFor(() => expect(result.current.entries?.map((entry) => entry.id)).toEqual(["d3", "d2", "d1"]))
-
-  // Task 3 moves back to Oct 30, leaving Nov 5 empty: Nov 3 and Nov 1 are the recent days now.
-  const moved = { ...spread[3], startedAt: at(-1, 9), endedAt: at(-1, 10) }
-  act(() => result.current.saveEntry(moved, false))
-
-  await waitFor(() => expect(result.current.entries?.map((entry) => entry.id)).toEqual(["d2", "d1", "d0"]))
-})
 
 test("the whole day header is the button: pressing its total or its dots toggles the day", async () => {
   const { user } = await setupHistory()
@@ -1935,54 +1887,53 @@ test("once a run of writes reaches the server, the page says so, to clear cached
   expect(byId(fake.entries(), "e2").description).toBe("Invoices sent")
 })
 
-// The Timer page starts with what the server read, running timer included, and reads that again.
-test("the Timer page starts with the server's data, running timer and all, then checks the timer", async () => {
-  const { TimerRoute } = await import("@/components/timer-route")
+// What the server read for Today, as getTodayData gives it: today in the browser's own zone.
+async function todayData(labels: Label[], todaysEntries: Entry[], running: Entry | null) {
+  const { filterKey } = await import("@/lib/history-query")
+  const { dateKey, rangeToInstantsIn } = await import("@/lib/time")
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const day = dateKey(new Date(), timeZone)
+  const { from, to } = rangeToInstantsIn([day, day], timeZone)
+  return { filterKey: filterKey(from, to, []), timeZone, today: day, labels, running, entries: todaysEntries }
+}
+
+// Today starts with what the server read, running timer included, and reads the timer again.
+test("Today starts with the server's data, running timer and all, then checks the timer", async () => {
+  const { TodayRoute } = await import("@/components/today-route")
   const { ApiProvider } = await import("@/components/api-context")
-  const fake = createFakeApi({ labels: [work], entries: [...entries, runningSince(10)] })
+  const fake = createFakeApi({ labels: [work], entries: [...todays, runningSince(10)] })
   const listEntries = vi.spyOn(fake.api, "listEntries")
   const getRunning = vi.spyOn(fake.api, "getRunning")
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const initial = {
-    timeZone,
-    labels: [work],
-    running: runningSince(10),
-    entries: entries.filter((entry) => entry.startedAt.startsWith("2026-11-1")),
-  }
+  const initial = await todayData([work], todays, runningSince(10))
 
   render(
     <ApiProvider api={fake.api}>
       <WithHeader>
-        <TimerRoute initial={initial} />
+        <TodayRoute initial={initial} />
       </WithHeader>
     </ApiProvider>
   )
 
-  // On the first render, before any request answers: the header already shows Stop, and Recent its days.
+  // On the first render, before any request answers: the header already shows Stop, and Today its entries.
   expect(screen.getByRole("button", { name: "Stop timer" })).toBeTruthy()
   expect(screen.queryByText("Loading entries…")).toBeNull()
-  expect(recent().getByText("Invoices")).toBeTruthy()
+  expect(today().getByText("Invoices")).toBeTruthy()
   await waitFor(() => expect(getRunning).toHaveBeenCalledTimes(1))
   expect(listEntries).not.toHaveBeenCalled()
 })
 
 test("a timer stopped elsewhere shows as stopped once the page checks it", async () => {
-  const { TimerRoute } = await import("@/components/timer-route")
+  const { TodayRoute } = await import("@/components/today-route")
   const { ApiProvider } = await import("@/components/api-context")
   // The server's data says running; the database, by now, has it stopped.
   const stopped = { ...runningSince(10), endedAt: new Date().toISOString() }
   const fake = createFakeApi({ labels: [work], entries: [stopped] })
-  const initial = {
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    labels: [work],
-    running: runningSince(10),
-    entries: [],
-  }
+  const initial = await todayData([work], [], runningSince(10))
 
   render(
     <ApiProvider api={fake.api}>
       <WithHeader>
-        <TimerRoute initial={initial} />
+        <TodayRoute initial={initial} />
       </WithHeader>
     </ApiProvider>
   )
@@ -1991,22 +1942,6 @@ test("a timer stopped elsewhere shows as stopped once the page checks it", async
   expect(await screen.findByRole("button", { name: "Start timer" })).toBeTruthy()
 })
 
-test("Recent's server data read in another time zone isn't used", async () => {
-  const { TimerView } = await import("@/components/tracker")
-  const fake = createFakeApi({ labels: [work, admin], entries })
-  const listEntries = vi.spyOn(fake.api, "listEntries")
-  // The page shows the browser's own zone (no provider); the data was read for another.
-  const initialRecent = { timeZone: "Pacific/Kiritimati", labels: [], running: null, entries: [] }
-
-  render(
-    <WithHeader>
-      <TimerView api={fake.api} initialRecent={initialRecent} />
-    </WithHeader>
-  )
-
-  await waitFor(() => expect(listEntries).toHaveBeenCalled())
-  expect(await recent().findByText("Invoices")).toBeTruthy()
-})
 
 test("Stop in the header ends the timer on any page, and the page's list follows at once", async () => {
   const { user, entries: stored } = await setupHistory(
@@ -2062,7 +1997,7 @@ test("a timer started on one page shows on the next at once, before that page re
           Go to History
         </button>
         {page === "track" ? (
-          <TimerView api={fake.api} />
+          <TodayView api={fake.api} />
         ) : (
           <HistoryView api={fake.api} query={emptyHistoryQuery} onQueryChange={() => {}} />
         )}

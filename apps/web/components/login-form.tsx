@@ -75,9 +75,9 @@ function LoginForm({ linkFailed }: { linkFailed: boolean }) {
         // A full load, like the email link's: the app picks where the records live once per load,
         // and moves this browser's into the account. Built from the origin, since it leaves the
         // router on purpose.
-        onSignedIn={() => window.location.replace(new URL("/track", window.location.origin))}
+        onSignedIn={() => window.location.replace(new URL("/today", window.location.origin))}
       />
-      <Link href="/track" className="text-center text-sm text-(--ui-muted-foreground) underline">
+      <Link href="/today" className="text-center text-sm text-(--ui-muted-foreground) underline">
         Keep using it without an account
       </Link>
     </main>

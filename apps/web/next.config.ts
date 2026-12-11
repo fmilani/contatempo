@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   // Memoizes components and hooks at build time, so a change re-renders only what it touches.
   reactCompiler: true,
   partialPrefetching: true,
+  // Track became Today: old links and bookmarks, and the installed app's old start page, still land.
+  async redirects() {
+    return [{ source: "/track", destination: "/today", permanent: true }]
+  },
   experimental: {
     // How long the router keeps a prefetched page's structure. History's data is cached for an hour
     // (see lib/server/history.ts), and the page around it should last as long; the default is 5

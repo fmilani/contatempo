@@ -14,7 +14,7 @@ import { createClient } from "@/lib/supabase/client"
 import { moveToAccount } from "@/lib/sync"
 import { writesSettled } from "@/app/actions"
 import { ApiProvider } from "./api-context"
-import { HistoryIcon, TrackIcon } from "./icons"
+import { HistoryIcon, TodayIcon } from "./icons"
 import { AccountMenu } from "./account-menu"
 import { HeaderTimer } from "./header-timer"
 import { TabTitle } from "./tab-title"
@@ -23,7 +23,7 @@ import { UpdateNotice } from "./update-notice"
 import { useSignedIn } from "./use-signed-in"
 
 const pages = [
-  { href: "/track", label: "Track", Icon: TrackIcon },
+  { href: "/today", label: "Today", Icon: TodayIcon },
   { href: "/history", label: "History", Icon: HistoryIcon },
 ] as const
 

@@ -30,20 +30,6 @@ export function startOfDay(iso: string, timeZone?: string) {
   return date.toISOString()
 }
 
-// The entries of the first `days` local days in a list ordered newest first.
-export function keepRecentDays<T extends { startedAt: string }>(
-  entries: T[],
-  days: number,
-  timeZone?: string
-) {
-  const kept = new Set<string>()
-  return entries.filter((entry) => {
-    const key = dateKey(new Date(entry.startedAt), timeZone)
-    if (kept.size < days) kept.add(key)
-    return kept.has(key)
-  })
-}
-
 function parseDateKey(key: string) {
   const [year, month, day] = key.split("-").map(Number)
   return new Date(year, month - 1, day)

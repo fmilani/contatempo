@@ -65,6 +65,79 @@ body {
   letter-spacing: -0.025em;
 }
 
+/* The running timer, in the play button's place: its time, what it's for, Stop and Open. */
+.home-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 100%;
+  text-align: center;
+}
+
+.home-timer-clock {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-size: 2.5rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+
+  & .live-dot {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+}
+
+.home-timer-text {
+  max-width: 22rem;
+  overflow-wrap: anywhere;
+}
+
+.home-timer-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.home-timer-stop {
+  gap: 0.375rem;
+
+  & svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}
+
+/* Today's total, under the play button or the timer. */
+.home-total {
+  min-height: 1.5em;
+  margin: -1rem 0 0;
+  color: var(--ui-muted-foreground);
+  font-variant-numeric: tabular-nums;
+
+  & strong {
+    color: var(--ui-foreground);
+    font-weight: 600;
+  }
+}
+
+/* The app's two pages, as quiet buttons with their tab icons. */
+.home-pages {
+  display: flex;
+  gap: 0.5rem;
+
+  & [data-slot="button"] {
+    gap: 0.5rem;
+    text-decoration: none;
+  }
+
+  & svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+}
+
 /* The account menu in the home page's corner, where the app's header has it. */
 .home-account {
   position: absolute;

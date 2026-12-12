@@ -176,8 +176,9 @@ function HistorySummary({
         <div>
           <h2 className="history-caption">Tracked</h2>
           <p className="history-total">{formatDuration(total)}</p>
-          {/* Kept a line tall while the previous period loads, so nothing below jumps. */}
-          <p className="history-change">{change ?? " "}</p>
+          {/* Kept a line tall while the previous period loads, so nothing below jumps: a plain
+              space would collapse, a no-break one doesn't. */}
+          <p className="history-change">{change ?? "\u00a0"}</p>
         </div>
         {daysTracked > 0 ? (
           <p className="history-days">
@@ -320,7 +321,8 @@ function HistorySummary({
 }
 
 // A label's line: its name, time and share, then its time as a bar with the previous period's
-// fainter under it, and the change.
+// fainter under it, and the change. Without the previous period's, like while it loads, their
+// places are kept empty, so the line doesn't grow when it comes.
 function LabelRow({
   name,
   color,
@@ -351,19 +353,22 @@ function LabelRow({
       <span className="history-label-share">{share}%</span>
       <span className="history-label-bars" aria-hidden="true">
         <span className="history-label-bar" style={{ width: `${(ms / scale) * 100}%`, backgroundColor: color ?? undefined }} />
-        {was !== null ? (
-          <span
-            className="history-label-bar"
-            data-previous=""
-            style={{ width: `${(was / scale) * 100}%`, backgroundColor: color ?? undefined }}
-          />
-        ) : null}
+        <span
+          className="history-label-bar"
+          data-previous=""
+          data-empty={was === null ? "" : undefined}
+          style={{ width: `${((was ?? 0) / scale) * 100}%`, backgroundColor: color ?? undefined }}
+        />
       </span>
       {was !== null ? (
         <span className="history-label-change" aria-label={`${shortChange(ms - was)} compared with before`}>
           {shortChange(ms - was)}
         </span>
-      ) : null}
+      ) : (
+        <span className="history-label-change" aria-hidden="true">
+          {"\u00a0"}
+        </span>
+      )}
     </>
   )
 }

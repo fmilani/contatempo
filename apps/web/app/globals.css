@@ -1645,6 +1645,10 @@ a[data-slot="button"] {
     height: 0.25rem;
     opacity: 0.3;
   }
+
+  &[data-empty] {
+    visibility: hidden;
+  }
 }
 
 .history-note {

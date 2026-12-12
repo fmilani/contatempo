@@ -13,16 +13,14 @@ import { toast } from "@ui-sdk/react/toast"
 import type { ReportResult } from "@/app/report-action"
 import { inFilter, type Api, type Entry, type Label } from "@/lib/api"
 import { readableDescription } from "@/lib/description"
-import { defaultRange, periodOf, previousRange } from "@/lib/period"
+import { defaultRange, periodOf, previousRange, shiftRange } from "@/lib/period"
 import {
   dateKey,
   durationOf,
   formatDuration,
-  rangeToInstants,
-  rangeToInstantsIn,
   type DayRange,
 } from "@/lib/time"
-import { filterKey, serializeHistoryQuery, type HistoryQuery, type TodayData } from "@/lib/history-query"
+import { serializeHistoryQuery, type HistoryQuery, type TodayData } from "@/lib/history-query"
 import { EntryDialog, type EntryInput } from "./entry-dialog"
 import { CollapseAllToggle, EntryList, useDayCollapse } from "./entry-list"
 import { HistorySummary } from "./history-summary"
@@ -232,25 +230,44 @@ function HistoryPeriod({
 }: HistoryViewProps & { today: string }) {
   const range = query.range ?? defaultRange(today)
   const { labelIds } = query
-  const tracker = useTracker(api, { range, labelIds: noLabels }, { initial, onWritesSettled })
+  // The period before is read with this one, for the comparison. Read ahead: the period after,
+  // unless it's still to come, and the one before the comparison, which is the comparison of the
+  // period the back arrow goes to. So either arrow usually shows its period at once, comparison
+  // and all.
+  const next = shiftRange(range, 1)
+  const prefetch = [shiftRange(range, -2), ...(next[0] <= today ? [next] : [])]
+  const tracker = useTracker(
+    api,
+    { range, labelIds: noLabels, compare: previousRange(range), prefetch },
+    { initial, onWritesSettled }
+  )
   const editing = useEntryEditing(tracker)
-  const { labels, running, filter } = tracker
+  const { labels, running } = tracker
   const timeZone = useTimeZone()
-  const { from, to } = timeZone ? rangeToInstantsIn(range, timeZone) : rangeToInstants(range)
-  // The server read the previous period along with this one, so its entries fit when this did.
-  const seededPrevious =
-    initial?.filterKey === filterKey(from, to, []) ? initial.previous : undefined
-  const previous = usePreviousEntries(api, range, timeZone, seededPrevious)
+
+  // The period shown: the one picked once its entries are known. Until then, the last one shown,
+  // dimmed and out of reach, so the page keeps its shape rather than jumping to a loading line and
+  // back; never the picked period's title over another's numbers mixed in.
+  const [lastShown, setLastShown] = useState(range)
+  const ready = tracker.entries !== null && tracker.compared !== null
+  if (ready && lastShown.join() !== range.join()) setLastShown(range)
+  const fallback = !ready && tracker.entriesFor(lastShown) !== null ? lastShown : null
+  const shown = fallback ?? range
+  const busy = fallback !== null
+  const filter = tracker.filterFor(shown)
+  const { from } = filter
+  const previous = busy ? tracker.entriesFor(previousRange(shown)) : tracker.compared
+  const previousFrom = tracker.filterFor(previousRange(shown)).from!
+
   // The running timer counts in the period it started in, and its time keeps counting.
   const live = running && inFilter(running, filter) ? running : null
-  const all = tracker.entries ? (live ? [live, ...tracker.entries] : tracker.entries) : null
+  const known = busy ? tracker.entriesFor(shown) : tracker.entries
+  const all = known ? (live ? [live, ...known] : known) : null
   const matches = (entry: Entry) =>
     labelIds.length === 0 || entry.labelIds.some((id) => labelIds.includes(id))
   const entries = all?.filter(matches) ?? null
   const now = useNow(live !== null)
   const collapse = useDayCollapse(entries)
-  const before = previousRange(range)
-  const previousFrom = (timeZone ? rangeToInstantsIn(before, timeZone) : rangeToInstants(before)).from
 
   // Set once this month's reports are used up, so the button says so instead of trying again.
   const [reportsUsedUp, setReportsUsedUp] = useState(false)
@@ -321,7 +338,7 @@ function HistoryPeriod({
     }
   }
 
-  const periodName = periodOf(range)
+  const periodName = periodOf(shown)
   const empty = labelIds.length
     ? "No entries with these labels in this period."
     : `Nothing tracked ${periodName ? `this ${periodName}` : "in these days"}.`
@@ -351,13 +368,15 @@ function HistoryPeriod({
       {all === null ? (
         loading
       ) : (
-        <>
+        // Dimmed while the period picked loads; inert, so nothing in another period is edited by
+        // mistake. Its gap is the page's, so it lays out as if it weren't there.
+        <div className="history-period" aria-busy={busy} data-busy={busy ? "" : undefined} inert={busy}>
           <HistorySummary
             entries={all}
             previous={previous}
             labels={labels}
-            range={range}
-            from={from}
+            range={shown}
+            from={from!}
             previousFrom={previousFrom}
             today={today}
             timeZone={timeZone}
@@ -387,7 +406,7 @@ function HistoryPeriod({
               <p className="text-(--ui-muted-foreground)">{empty}</p>
             )}
           </section>
-        </>
+        </div>
       )}
       {editing.dialogs}
     </>
@@ -422,43 +441,6 @@ function highlight(item: HTMLElement) {
     if (!settled && window.scrollY === startY) done()
   }, 150)
   setTimeout(done, 1200)
-}
-
-// The previous period's entries, for the comparison: the server's to start with, when it read the
-// same period, then read again when the period changes or the page comes back into view.
-function usePreviousEntries(
-  api: Api,
-  range: DayRange,
-  timeZone: string | undefined,
-  seeded: Entry[] | undefined
-) {
-  const before = previousRange(range)
-  const { from, to } = timeZone ? rangeToInstantsIn(before, timeZone) : rangeToInstants(before)
-  const key = `${from}/${to}`
-  const [state, setState] = useState<{ key: string; entries: Entry[] } | null>(() =>
-    seeded ? { key, entries: seeded } : null
-  )
-  const startsSeeded = useRef(seeded !== undefined)
-  useEffect(() => {
-    let gone = false
-    const read = () =>
-      api.listEntries({ from, to, labelIds: [] }).then(
-        (entries) => {
-          if (!gone) setState({ key: `${from}/${to}`, entries })
-        },
-        () => {}
-      )
-    // The server's are fresh: they're read again only once the page comes back into view.
-    if (!startsSeeded.current) void read()
-    startsSeeded.current = false
-    const onVisible = () => document.visibilityState === "visible" && void read()
-    document.addEventListener("visibilitychange", onVisible)
-    return () => {
-      gone = true
-      document.removeEventListener("visibilitychange", onVisible)
-    }
-  }, [api, from, to])
-  return state?.key === key ? state.entries : null
 }
 
 export { HistoryView, TodayView }

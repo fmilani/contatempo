@@ -294,6 +294,70 @@ test("Week, Month and Year show the period holding the one in view, and the arro
   expect(queries.at(-1)?.range).toEqual(["2026-01-01", "2026-12-31"])
 })
 
+// Stepping to a period: until its entries and its comparison are both known, the page keeps the
+// last period it showed, dimmed and out of reach, never the new title over the old numbers. A
+// period seen before shows again at once, without waiting for a read.
+test("a period picked shows once it and its comparison are known; one seen before, at once", async () => {
+  const earlier = { id: "e9", description: "Week before", labelIds: ["work"], startedAt: at(3, 9), endedAt: at(3, 10) }
+  const { user, api, holdReads } = await setupHistory({ labels: [work, admin], entries: [...entries, earlier] })
+  const listEntries = vi.spyOn(api, "listEntries")
+  const period = () => document.querySelector(".history-period")!
+  // Let the read-ahead settle, so only the step's own reads are left.
+  await new Promise((resolve) => setTimeout(resolve, 50))
+
+  // A week back: it and its comparison were read ahead, so it shows at once, reads held or not.
+  const release = holdReads()
+  await user.click(screen.getByRole("button", { name: "Previous period" }))
+  expect(period().hasAttribute("data-busy")).toBe(false)
+  expect(dayList().getByText("Week before")).toBeTruthy()
+  // Another: its comparison wasn't read yet, so the week before stays, whole, dimmed and inert.
+  await user.click(screen.getByRole("button", { name: "Previous period" }))
+  expect(screen.getByRole("heading", { name: "Oct 26 – Nov 1" })).toBeTruthy()
+  expect(period().hasAttribute("data-busy")).toBe(true)
+  expect(period().hasAttribute("inert")).toBe(true)
+  expect(dayList().getByText("Week before")).toBeTruthy()
+  expect(total()).toBe("1h 00m")
+  release()
+  await waitFor(() => expect(period().hasAttribute("data-busy")).toBe(false))
+  expect(total()).toBe("0s")
+  expect(screen.getByText("Nothing tracked this week.")).toBeTruthy()
+
+  // Back to weeks seen before: shown at once, with reads held, so nothing waits on them.
+  const reads = listEntries.mock.calls.length
+  const releaseAgain = holdReads()
+  await user.click(screen.getByRole("button", { name: "Next period" }))
+  expect(period().hasAttribute("data-busy")).toBe(false)
+  expect(dayList().getByText("Week before")).toBeTruthy()
+  expect(summary().getByText("Nothing tracked last week")).toBeTruthy()
+  await user.click(screen.getByRole("button", { name: "Next period" }))
+  expect(period().hasAttribute("data-busy")).toBe(false)
+  expect(total()).toBe("3h 15m")
+  expect(summary().getByText(/▲ 2h 15m more than last week/)).toBeTruthy()
+  releaseAgain()
+  // Only the periods newly read ahead, none of the ones shown.
+  for (const call of listEntries.mock.calls.slice(reads)) {
+    expect([at(2, 0), at(9, 0)]).not.toContain(call[0].from)
+  }
+})
+
+// A change made while another period is on screen reaches the periods kept too, so going back to
+// one shows it, rather than what was read before the change.
+test("a change made in one period shows in the others kept, when they're shown again", async () => {
+  const { user } = await setupHistory()
+  await user.click(screen.getByRole("button", { name: "Previous period" }))
+  await waitFor(() => expect(screen.getByText("Nothing tracked this week.")).toBeTruthy())
+  await user.click(screen.getByRole("button", { name: "Next period" }))
+  await waitFor(() => expect(listed()).toBe(4))
+
+  await deleteRow(user, "Invoices")
+  await user.click(screen.getByRole("button", { name: "Previous period" }))
+  await waitFor(() => expect(screen.getByText("Nothing tracked this week.")).toBeTruthy())
+  // Its comparison, the week that changed, has the change.
+  await user.click(screen.getByRole("button", { name: "Next period" }))
+  expect(listed()).toBe(3)
+  expect(dayList().queryByText("Invoices")).toBeNull()
+})
+
 test("without dates in its URL, the page shows this week, and can't step past it", async () => {
   await setupHistory(undefined, emptyHistoryQuery)
 
@@ -1891,8 +1955,8 @@ test("the whole day header is the button: pressing its total or its dots toggles
   expect(toggle.getAttribute("aria-expanded")).toBe("true")
 })
 
-// The History page starts with what the server read: no loading text, and only the running timer
-// is read in the browser.
+// The History page starts with what the server read: no loading text, and in the browser only the
+// running timer is read, and the periods around this one, ahead of the arrows.
 test("History starts with the server's data, and reads only the running timer itself", async () => {
   const { filterKey } = await import("@/lib/history-query")
   const fake = createFakeApi({ labels: [work, admin], entries: [...entries, runningSince(10)] })
@@ -1912,8 +1976,14 @@ test("History starts with the server's data, and reads only the running timer it
   expect(screen.getByText("Invoices")).toBeTruthy()
   // The running timer is read fresh, and shows when it's in the period.
   await waitFor(() => expect(getRunning).toHaveBeenCalledTimes(1))
-  expect(listEntries).not.toHaveBeenCalled()
   expect(listLabels).not.toHaveBeenCalled()
+  // Neither this week nor the one before, its comparison, which the server read too.
+  const { previousRange } = await import("@/lib/period")
+  const before = rangeToInstants(previousRange(week))
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  for (const read of [from, before.from]) {
+    expect(listEntries).not.toHaveBeenCalledWith(expect.objectContaining({ from: read }))
+  }
 })
 
 test("server data for other filters, like days read before the time zone was known, isn't used", async () => {

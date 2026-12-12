@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { matchesFilter, type Api, type Entry } from "@/lib/api"
+import { matchesFilter, type Api, type Entry, type EntryFilter } from "@/lib/api"
 import { filterKey, type HistoryData, type TodayData } from "@/lib/history-query"
 import { readFailed } from "@/lib/tracker-store"
 import { rangeToInstants, rangeToInstantsIn, type DayRange } from "@/lib/time"
@@ -13,9 +13,22 @@ const byNewest = (a: Entry, b: Entry) =>
 
 // A page's entries, and the app's labels and running timer, which live in the layout's store
 // (lib/tracker-store.ts) so every page and the header share them. The page keeps only its own
-// list: the entries of its days and labels. Changes go through the store's one queue; the ones
-// that touch entries come back here to be placed in the list.
-export type TrackerQuery = { range: DayRange | null; labelIds: string[] }
+// lists: the entries of its days and labels. Changes go through the store's one queue; the ones
+// that touch entries come back here to be placed in the lists.
+//
+// The lists are kept per period, so a period seen before shows again at once. Each one follows
+// the store's changes, as the one on screen does, so it stays right while it's out of view. Back
+// in view after a while, or after a write the server may have changed, they're all marked stale:
+// the ones on screen are read again at once, the others when they're shown again.
+export type TrackerQuery = {
+  range: DayRange | null
+  labelIds: string[]
+  // A period the page shows next to this one, like History's comparison with the period before:
+  // read along with it, and seeded from the server's `previous`.
+  compare?: DayRange
+  // Periods the page may well show next, like the ones its arrows step to: read ahead, quietly.
+  prefetch?: DayRange[]
+}
 
 export type TrackerOptions = {
   // Labels and entries the server already read for these days, and on Today the running timer too.
@@ -25,8 +38,23 @@ export type TrackerOptions = {
   onWritesSettled?: () => void
 }
 
+type List = { filter: EntryFilter; entries: Entry[]; stale: boolean }
+type Lists = ReadonlyMap<string, List>
+
+// How many periods are kept: the ones on screen and read ahead, and some seen before.
+const KEEP = 24
+
 const noLabels: string[] = []
 const noEntries: Entry[] = []
+
+const keyOf = ({ from, to, labelIds }: EntryFilter) => filterKey(from, to, labelIds)
+
+// Where a list with `filter` has an entry: by newest, if its days and labels match.
+const placeIn = (filter: EntryFilter) => (list: Entry[], entry: Entry) => {
+  const rest = list.filter((other) => other.id !== entry.id)
+  if (!matchesFilter(entry, filter)) return rest
+  return [...rest, entry].sort(byNewest)
+}
 
 function useTracker(
   api: Api,
@@ -35,66 +63,111 @@ function useTracker(
 ) {
   const store = useTrackerStore()
   const timer = useTimerState() ?? store.get()
-  const { range } = query
   const labelIds = query.labelIds ?? noLabels
   // The page's time zone: the user's, from the tz cookie, so days here match the server's.
   const timeZone = useTimeZone()
-  const { from, to } = range
-    ? timeZone
-      ? rangeToInstantsIn(range, timeZone)
-      : rangeToInstants(range)
-    : { from: undefined, to: undefined }
+  const filterFor = (range: DayRange | null): EntryFilter => {
+    const { from, to } = range
+      ? timeZone
+        ? rangeToInstantsIn(range, timeZone)
+        : rangeToInstants(range)
+      : { from: undefined, to: undefined }
+    return { from, to, labelIds }
+  }
+  const filter = filterFor(query.range)
+  const key = keyOf(filter)
+  const compare = query.compare ? filterFor(query.compare) : null
+  // On screen first, so it's read first; then the comparison, then what's read ahead.
+  const wanted = [filter, ...(compare ? [compare] : []), ...(query.prefetch ?? []).map(filterFor)]
+  const wantedKey = wanted.map(keyOf).join("|")
+
   // The server's data fits only when it read the same instants: on a first visit it may not have
-  // known the time zone yet.
-  const seeded = initial?.filterKey === filterKey(from, to, labelIds) ? initial : undefined
-  const [entries, setEntries] = useState<Entry[] | null>(() => seeded?.entries ?? null)
-  const entriesRef = useRef(entries)
-  // The last change from the store this list has, so one shown again after being hidden gets the
-  // ones it missed. A list read from the server has them all as of when the read began.
-  const [startSeq] = useState(() => store.seq())
-  const seen = useRef(startSeq)
-  const startsSeeded = useRef(seeded !== undefined)
-
-  const commit = (next: Entry[] | null) => {
-    entriesRef.current = next
-    setEntries(next)
+  // known the time zone yet. Its `previous` is the period before, for the comparison.
+  const [lists, setListsState] = useState<Lists>(() => {
+    const seeded = new Map<string, List>()
+    if (initial?.filterKey !== key) return seeded
+    seeded.set(key, { filter, entries: initial.entries, stale: false })
+    const previous = (initial as Partial<HistoryData>).previous
+    if (compare && previous) seeded.set(keyOf(compare), { filter: compare, entries: previous, stale: false })
+    return seeded
+  })
+  const listsRef = useRef(lists)
+  const setLists = (update: (current: Lists) => Lists) => {
+    listsRef.current = update(listsRef.current)
+    setListsState(listsRef.current)
   }
-
-  // Where this page lists an entry: by newest, if its days and labels match.
-  const place = (list: Entry[], entry: Entry) => {
-    const rest = list.filter((other) => other.id !== entry.id)
-    if (!matchesFilter(entry, { from, to, labelIds })) return rest
-    return [...rest, entry].sort(byNewest)
-  }
-  const placeRef = useRef(place)
+  const setListsRef = useRef(setLists)
+  const wantedRef = useRef(wanted)
   useLayoutEffect(() => {
-    placeRef.current = place
+    setListsRef.current = setLists
+    wantedRef.current = wanted
   })
 
-  const load = useCallback(async () => {
-    const readEntries = () => api.listEntries({ from, to, labelIds })
-    while (true) {
-      const token = store.beginRead()
-      const asOf = store.seq()
-      try {
-        const next = await readEntries()
-        // A read that crossed a write could undo it on screen: the store reads again once the
-        // writes settle, or now, when one landed in between.
-        const result = store.endRead(token)
-        if (result === "stale") return
-        if (result === "retry") continue
-        seen.current = Math.max(seen.current, asOf)
-        commit(next)
-      } catch (cause) {
-        readFailed(cause)
-      }
-      return
-    }
-  }, [api, store, from, to, labelIds])
+  // The last change from the store the lists have, so ones shown again after being hidden get the
+  // ones they missed. A list read from the server has them all as of when the read began.
+  const [startSeq] = useState(() => store.seq())
+  const seen = useRef(startSeq)
+  // The latest read of each period: an older one answering late is dropped.
+  const readSeq = useRef(new Map<string, number>())
 
-  const loadRef = useRef(load)
+  const read = useCallback(
+    async (target: EntryFilter, quiet: boolean) => {
+      const at = keyOf(target)
+      const mine = (readSeq.current.get(at) ?? 0) + 1
+      readSeq.current.set(at, mine)
+      while (true) {
+        const token = store.beginRead()
+        const asOf = store.seq()
+        try {
+          const entries = await api.listEntries(target)
+          if (readSeq.current.get(at) !== mine) return
+          // A read that crossed a write could undo it on screen: the store reads again once the
+          // writes settle, or now, when one landed in between.
+          const result = store.endRead(token)
+          if (result === "stale") return
+          if (result === "retry") continue
+          seen.current = Math.max(seen.current, asOf)
+          setListsRef.current((current) => {
+            const next = new Map(current)
+            // Last in is the most recently read, so the oldest are let go first.
+            next.delete(at)
+            next.set(at, { filter: target, entries, stale: false })
+            const keep = new Set(wantedRef.current.map(keyOf))
+            for (const old of next.keys()) {
+              if (next.size <= KEEP) break
+              if (!keep.has(old)) next.delete(old)
+            }
+            return next
+          })
+        } catch (cause) {
+          // Reading ahead fails quietly: the period is read again when it's shown.
+          if (!quiet) readFailed(cause)
+        }
+        return
+      }
+    },
+    [api, store]
+  )
+
+  // Reads the periods wanted that aren't known, or are stale.
+  const readWanted = useCallback(() => {
+    wantedRef.current.forEach((target, index) => {
+      const known = listsRef.current.get(keyOf(target))
+      if (!known || known.stale) void read(target, index > 0)
+    })
+  }, [read])
+
+  // Anything may have changed: every period is stale, and the ones on screen are read again.
+  const reloadRef = useRef(() => {})
   useLayoutEffect(() => {
-    loadRef.current = load
+    reloadRef.current = () => {
+      setListsRef.current((current) => {
+        const next = new Map<string, List>()
+        for (const [at, list] of current) next.set(at, { ...list, stale: true })
+        return next
+      })
+      readWanted()
+    }
   })
 
   useEffect(() => {
@@ -102,46 +175,56 @@ function useTracker(
   }, [store, onWritesSettled])
 
   // On the page from the start: what the server read seeds the store, if it knows nothing yet,
-  // before paint, so the header shows the timer at once. Then the list follows the store's
-  // changes, and catches up on the ones it missed while Next kept it hidden.
+  // before paint, so the header shows the timer at once. Then the lists follow the store's
+  // changes, and catch up on the ones they missed while Next kept the page hidden.
   useLayoutEffect(() => {
     store.bind(api)
-    if (seeded) {
-      store.seed({ labels: seeded.labels, running: (seeded as Partial<TodayData>).running })
+    if (initial?.filterKey === key) {
+      store.seed({ labels: initial.labels, running: (initial as Partial<TodayData>).running })
     }
     const attached = store.attach(
       {
         apply(change, at) {
           seen.current = Math.max(seen.current, at)
-          const current = entriesRef.current
-          if (current) commit(change(current, placeRef.current))
+          setListsRef.current((current) => {
+            const next = new Map<string, List>()
+            for (const [period, list] of current) {
+              next.set(period, { ...list, entries: change(list.entries, placeIn(list.filter)) })
+            }
+            return next
+          })
         },
-        reload: () => void loadRef.current(),
+        reload: () => reloadRef.current(),
       },
       seen.current
     )
-    if (!attached.complete) void loadRef.current()
+    if (!attached.complete) reloadRef.current()
     return attached.detach
     // Seeding is for the first render only; later changes to the server's copy are older than the
     // store, and are ignored.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, api])
 
-  // A new period or filter reads its list; the first one starts with the server's, when it fits.
+  // A new period reads what it needs that isn't known; the first starts with the server's, when
+  // it fits.
   useEffect(() => {
-    if (startsSeeded.current) {
-      startsSeeded.current = false
-      return
-    }
-    void load()
-  }, [load])
+    readWanted()
+  }, [readWanted, wantedKey])
+
+  const entriesOf = (at: EntryFilter) => lists.get(keyOf(at))?.entries ?? null
+  const entries = entriesOf(filter)
 
   return {
     labels: timer.labels,
     running: timer.running,
     runningKnown: timer.known,
     entries: entries ?? (entries === null ? null : noEntries),
-    filter: { from, to, labelIds },
+    // The comparison's entries, or null until they're known.
+    compared: compare ? entriesOf(compare) : null,
+    // Any period's entries, when they're known: one shown a moment ago, say.
+    entriesFor: (range: DayRange) => entriesOf(filterFor(range)),
+    filterFor,
+    filter,
     start: store.start,
     stop: store.stop,
     setDetails: store.setDetails,

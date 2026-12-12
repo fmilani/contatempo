@@ -1384,6 +1384,21 @@ a[data-slot="button"] {
   }
 }
 
+/* The period on screen: its summary and its entries, spaced as the page spaces its parts. While
+   the period picked loads, the one before it stays, dimmed. The dimming waits a moment, so a
+   quick read doesn't flash. */
+.history-period {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  transition: opacity 150ms;
+
+  &[data-busy] {
+    opacity: 0.5;
+    transition-delay: 150ms;
+  }
+}
+
 /* The period's total and how it compares, a bar per day split by label, and the time by label. */
 .history-summary {
   display: flex;

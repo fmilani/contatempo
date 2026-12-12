@@ -365,9 +365,7 @@ function LabelRow({
           {shortChange(ms - was)}
         </span>
       ) : (
-        <span className="history-label-change" aria-hidden="true">
-          {"\u00a0"}
-        </span>
+        <span className="history-label-change" aria-hidden="true" />
       )}
     </>
   )

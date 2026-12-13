@@ -12,7 +12,7 @@ const start = Date.parse("2026-11-22T09:00:00Z")
 const running: Entry = { id: "r", description: "Live", labelIds: ["work"], startedAt: new Date(start).toISOString(), endedAt: null }
 
 // The History summary for the week of `start`, with `entries` in it and nothing the week before.
-function renderSummary(entries: Entry[], labels: Label[], now: number, labelIds: string[] = []) {
+function renderSummary(entries: Entry[], labels: Label[], now: number) {
   return render(
     <HistorySummary
       entries={entries}
@@ -24,7 +24,7 @@ function renderSummary(entries: Entry[], labels: Label[], now: number, labelIds:
       today="2026-11-22"
       timeZone="UTC"
       now={now}
-      labelIds={labelIds}
+      labelIds={[]}
       onToggleLabel={() => {}}
       onClearLabels={() => {}}
       onPickDay={() => {}}
@@ -39,7 +39,7 @@ test("the summary totals end a running entry at the given time", () => {
   // The total, the label's line, and the day's bar.
   expect(summary.getAllByText("25m").length).toBeGreaterThan(0)
   expect(summary.getByRole("button", { name: /^Only Work:/ }).textContent).toContain("25m")
-  expect(summary.getByRole("button", { name: "Sunday, November 22: 25m" })).toBeTruthy()
+  expect(summary.getByRole("button", { name: "Sunday, November 22: 25m; Work 25m" })).toBeTruthy()
 })
 
 test("the list row and its day subtotal end a running entry at the given time", () => {
@@ -106,49 +106,32 @@ test("a day's header shows its labels as dots only while collapsed, most time fi
   expect(dots()).toEqual([])
 })
 
-// Nothing is split: an entry with several labels counts in full toward each, in the list and in the
-// small charts, so a label on every entry looks just like the day's whole bar.
-const admin: Label = { id: "admin", name: "Admin", color: "#16a34a" }
-const sundayEntry = (id: string, labelIds: string[], minutes: number): Entry => ({
-  id,
-  description: id,
-  labelIds,
-  startedAt: new Date(start).toISOString(),
-  endedAt: new Date(start + minutes * 60_000).toISOString(),
-})
-const sunday = [sundayEntry("a", ["work"], 90), sundayEntry("b", ["work", "admin"], 60), sundayEntry("c", [], 15)]
-// A label's small chart: each day's bar height, and its colour where it has time.
-const spark = (name: RegExp) =>
-  [...screen.getByRole("button", { name }).querySelectorAll<HTMLElement>(".history-label-spark > span")].map(
-    (day) => `${day.style.height || "-"} ${day.style.backgroundColor}`.trim()
-  )
-
-test("each day's bar is its whole time, and each label's small chart its full time on the same scale", () => {
-  renderSummary(sunday, [work, admin], start + 3 * 3_600_000)
+// Nothing is split: an entry with several labels counts in full toward each, so each lane is the
+// label's whole time in the day, as a share of the day's box.
+test("each day's bar has a lane per top label, each at its full time, an entry counting toward all its labels", () => {
+  const admin: Label = { id: "admin", name: "Admin", color: "#16a34a" }
+  const entry = (id: string, labelIds: string[], minutes: number): Entry => ({
+    id,
+    description: id,
+    labelIds,
+    startedAt: new Date(start).toISOString(),
+    endedAt: new Date(start + minutes * 60_000).toISOString(),
+  })
+  renderSummary([entry("a", ["work"], 90), entry("b", ["work", "admin"], 60), entry("c", [], 15)], [work, admin], start + 3 * 3_600_000)
   const summary = within(screen.getByRole("region", { name: "Summary" }))
 
-  const bar = summary.getByRole("button", { name: "Sunday, November 22: 2h 45m" })
-  // In one grey, with no label picked: nothing filled in.
-  expect(bar.querySelector(".history-bar")?.getAttribute("style")).toContain("height: 100%")
-  expect(bar.querySelectorAll(".history-bar-part")).toHaveLength(0)
+  const bar = summary.getByRole("button", { name: "Sunday, November 22: 2h 45m; Work 2h 30m, Admin 1h 00m" })
+  const lanes = [...bar.querySelectorAll<HTMLElement>(".history-bar-lane")]
+  // Labels by time; the shared hour is in both. Time without a label gets no lane.
+  expect(lanes.map((lane) => lane.style.height)).toEqual(["90.9091%", "36.3636%"])
+  expect(lanes.map((lane) => lane.style.backgroundColor)).toEqual(["rgb(37, 99, 235)", "rgb(22, 163, 74)"])
+  // A day without time has no lanes, and the key names the lanes.
+  expect(summary.getByRole("img", { name: "Monday, November 16: nothing tracked" }).querySelectorAll(".history-bar-lane")).toHaveLength(0)
+  expect(document.querySelector(".history-lanes-key")?.textContent).toBe("WorkAdmin")
   // The list counts the shared hour toward each, and says so.
   expect(summary.getByRole("button", { name: /^Only Work:/ }).textContent).toContain("2h 30m")
   expect(summary.getByRole("button", { name: /^Only Admin:/ }).textContent).toContain("1h 00m")
   expect(summary.getByText(/counts toward each of them/)).toBeTruthy()
-  // Each label's week: empty days, then Sunday at its full time against the day's 2h 45m.
-  const empty = Array(6).fill("-")
-  expect(spark(/^Only Work:/)).toEqual([...empty, "90.9091% rgb(37, 99, 235)"])
-  expect(spark(/^Only Admin:/)).toEqual([...empty, "36.3636% rgb(22, 163, 74)"])
-})
-
-test("with a label picked, each bar fills in its full time, in its colour, over the day's whole", () => {
-  renderSummary(sunday, [work, admin], start + 3 * 3_600_000, ["work"])
-  const summary = within(screen.getByRole("region", { name: "Summary" }))
-
-  const bar = summary.getByRole("button", { name: "Sunday, November 22: 2h 45m, Work 2h 30m" })
-  const filled = bar.querySelector<HTMLElement>(".history-bar-part[data-picked]")!
-  expect(filled.style.height).toBe("90.9091%")
-  expect(filled.style.backgroundColor).toBe("rgb(37, 99, 235)")
 })
 
 test("without any time, the summary has no chart and no labels", () => {

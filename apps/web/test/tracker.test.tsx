@@ -372,12 +372,12 @@ test("a bar per day shows its time, and pressing one opens that day in the list"
   const chart = summary().getByRole("list", { name: "Time by day" })
   const bars = within(chart).getAllByRole("listitem")
   expect(bars).toHaveLength(7)
-  expect(within(chart).getByRole("button", { name: "Tuesday, November 10: 2h 00m" })).toBeTruthy()
+  expect(within(chart).getByRole("button", { name: "Tuesday, November 10: 2h 00m; Work 1h 30m, Admin 30m" })).toBeTruthy()
   expect(within(chart).getByRole("img", { name: "Wednesday, November 11: nothing tracked" })).toBeTruthy()
 
   await user.click(dayToggle(/November 10, 2026/))
   expect(dayToggle(/November 10, 2026/).getAttribute("aria-expanded")).toBe("false")
-  await user.click(within(chart).getByRole("button", { name: "Tuesday, November 10: 2h 00m" }))
+  await user.click(within(chart).getByRole("button", { name: "Tuesday, November 10: 2h 00m; Work 1h 30m, Admin 30m" }))
   await waitFor(() => expect(dayToggle(/November 10, 2026/).getAttribute("aria-expanded")).toBe("true"))
   // It lights up once it's there, to catch the eye, and only it.
   const day = dayToggle(/November 10, 2026/).closest("[data-day]") as HTMLElement

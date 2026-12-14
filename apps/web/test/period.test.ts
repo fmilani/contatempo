@@ -48,18 +48,34 @@ test("the title says the period plainly, with the year only when it isn't this o
   expect(periodTitle(["2026-12-10", "2026-12-10"], today, "en-US")).toBe("Dec 10")
 })
 
-test("the chart has a bar a day up to a month, then a bar a month", () => {
+test("the chart has a bar a day up to two weeks, a bar a week up to thirteen, then a bar a month", () => {
   expect(buckets(["2026-12-07", "2026-12-13"]).map((bucket) => bucket.key)).toEqual([
     "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13",
   ])
-  expect(buckets(["2026-12-01", "2026-12-31"])).toHaveLength(31)
+  expect(buckets(["2026-12-01", "2026-12-14"])).toHaveLength(14)
+  // A month: its weeks from Monday, the first and last cut to the month.
+  expect(buckets(["2026-12-01", "2026-12-31"]).map((bucket) => [bucket.from, bucket.to, bucket.kind])).toEqual([
+    ["2026-12-01", "2026-12-06", "week"],
+    ["2026-12-07", "2026-12-13", "week"],
+    ["2026-12-14", "2026-12-20", "week"],
+    ["2026-12-21", "2026-12-27", "week"],
+    ["2026-12-28", "2026-12-31", "week"],
+  ])
+  expect(buckets(["2026-10-01", "2026-12-30"])).toHaveLength(14)
+  expect(buckets(["2026-10-01", "2026-12-31"])[0].kind).toBe("month")
   const year = buckets(["2026-01-01", "2026-12-31"])
   expect(year).toHaveLength(12)
   expect(year[1]).toEqual({ key: "2026-02", from: "2026-02-01", to: "2026-02-28", kind: "month" })
-  // A span that starts mid-month cuts its first and last months to the span.
-  const span = buckets(["2026-10-15", "2026-12-05"])
+  // A span of weeks that starts midweek cuts its first and last weeks to the span.
+  const weeks = buckets(["2026-10-15", "2026-12-05"])
+  expect(weeks).toHaveLength(8)
+  expect([weeks[0].from, weeks[0].to, weeks[7].from, weeks[7].to]).toEqual(["2026-10-15", "2026-10-18", "2026-11-30", "2026-12-05"])
+  // A span of months that starts mid-month cuts its first and last months to the span.
+  const span = buckets(["2026-08-15", "2026-12-05"])
   expect(span.map((bucket) => [bucket.from, bucket.to])).toEqual([
-    ["2026-10-15", "2026-10-31"],
+    ["2026-08-15", "2026-08-31"],
+    ["2026-09-01", "2026-09-30"],
+    ["2026-10-01", "2026-10-31"],
     ["2026-11-01", "2026-11-30"],
     ["2026-12-01", "2026-12-05"],
   ])

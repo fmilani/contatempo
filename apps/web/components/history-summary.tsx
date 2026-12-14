@@ -6,6 +6,7 @@ import {
   dayDate,
   inRange,
   periodOf,
+  periodRange,
   previousName,
   type Bucket,
 } from "@/lib/period"
@@ -81,13 +82,28 @@ const longDay = new Intl.DateTimeFormat(undefined, {
   timeZone: "UTC",
 })
 const longMonth = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric", timeZone: "UTC" })
+const longDays = new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric", timeZone: "UTC" })
+const shortDays = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" })
+const dayNumber = (key: string) => String(Number(key.slice(8)))
 
-// What sits under a bar: the weekday in a week, every seventh day's number in a longer span of
-// days, and the month's initial in a year.
+// What sits under a bar: the weekday in a week, the day's number in two weeks of days, the week's
+// days, like "7–13", in a month, the first day's date where a week of a longer span starts a
+// month, and the month's initial in a year.
 function bucketCaption(bucket: Bucket, index: number, count: number) {
   if (bucket.kind === "month") return monthName.format(dayDate(bucket.from))
+  if (bucket.kind === "week") {
+    if (count > 6) return index === 0 || bucket.from.slice(8) <= "07" ? shortDays.format(dayDate(bucket.from)) : ""
+    return bucket.from === bucket.to ? dayNumber(bucket.from) : `${dayNumber(bucket.from)}–${dayNumber(bucket.to)}`
+  }
   if (count <= 7) return weekday.format(dayDate(bucket.from))
-  return index % 7 === 0 || index === count - 1 ? String(Number(bucket.from.slice(8))) : ""
+  return dayNumber(bucket.from)
+}
+
+// A bar's name: the day, the week's days, or the month.
+function bucketName(bucket: Bucket) {
+  if (bucket.kind === "month") return longMonth.format(dayDate(bucket.from))
+  if (bucket.kind === "week") return longDays.formatRange(dayDate(bucket.from), dayDate(bucket.to))
+  return longDay.format(dayDate(bucket.from))
 }
 
 // The top of the History page: how much was tracked in the period, against the one before, a bar
@@ -198,11 +214,15 @@ function HistorySummary({
       </div>
 
       {total > 0 ? (
-        <ol aria-label={`Time by ${bars[0]?.bucket.kind ?? "day"}`} className="history-chart" data-count={bars.length}>
+        <ol
+          aria-label={`Time by ${bars[0]?.bucket.kind ?? "day"}`}
+          className="history-chart"
+          data-count={bars.length}
+          data-kind={bars[0]?.bucket.kind}
+        >
           {bars.map(({ bucket, parts, total: barTotal }, index) => {
             const future = bucket.from > today
-            const named =
-              bucket.kind === "month" ? longMonth.format(dayDate(bucket.from)) : longDay.format(dayDate(bucket.from))
+            const named = bucketName(bucket)
             // The day's box, its lanes' heights a share of it: a lane at the top is a label on
             // all of the day's time.
             const bar = (
@@ -238,7 +258,7 @@ function HistorySummary({
               <li
                 key={bucket.key}
                 className="history-chart-item"
-                data-today={bucket.kind === "day" && bucket.from === today ? "" : undefined}
+                data-today={bucket.kind !== "month" && inRange(today, [bucket.from, bucket.to]) ? "" : undefined}
                 data-future={future ? "" : undefined}
               >
                 {barTotal > 0 ? (
@@ -246,10 +266,14 @@ function HistorySummary({
                     className="history-bar-button"
                     aria-label={`${named}: ${time}`}
                     title={`${named} · ${time}`}
+                    // A day opens in the list; a week or a month becomes the period shown, the
+                    // whole of it, though the bar may show only the part in this one.
                     onClick={() =>
                       bucket.kind === "month"
-                        ? onPickRange([bucket.from, bucket.to])
-                        : onPickDay(bucket.from)
+                        ? onPickRange(periodRange("month", bucket.from))
+                        : bucket.kind === "week"
+                          ? onPickRange(periodRange("week", bucket.from))
+                          : onPickDay(bucket.from)
                     }
                   >
                     {bar}

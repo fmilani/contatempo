@@ -1449,12 +1449,15 @@ a[data-slot="button"] {
   padding: 0;
   list-style: none;
 
-  &[data-count="7"] {
+  /* A week's days and a month's weeks are wide bars. */
+  &[data-count="7"],
+  &[data-kind="week"]:not([data-count="7"]) {
     gap: 0.625rem;
   }
 
-  /* A month of days is narrow bars, with only some days numbered. */
-  &:not([data-count="7"], [data-count="12"]) {
+  /* Two weeks of days, or the weeks of a longer span, are narrow. */
+  &[data-kind="day"]:not([data-count="7"]),
+  &[data-kind="week"]:not([data-count="4"], [data-count="5"], [data-count="6"]) {
     gap: 2px;
   }
 }

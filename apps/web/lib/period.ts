@@ -96,14 +96,28 @@ export function periodTitle(range: DayRange, today: string, locale?: string) {
     : format.formatRange(dayDate(range[0]), dayDate(range[1]))
 }
 
-// The chart's bars: a day each for up to a month of days, otherwise a month each, cut to the range.
-export type Bucket = { key: string; from: string; to: string; kind: "day" | "month" }
+// The chart's bars: a day each for up to two weeks of days, a week each, from Monday, for up to
+// thirteen weeks, like a month, and otherwise a month each. Weeks and months are cut to the range.
+export type Bucket = { key: string; from: string; to: string; kind: "day" | "week" | "month" }
 
 export function buckets(range: DayRange): Bucket[] {
   const result: Bucket[] = []
-  if (rangeLength(range) <= 31) {
+  const length = rangeLength(range)
+  if (length <= 14) {
     for (let day = range[0]; day <= range[1]; day = addDays(day, 1)) {
       result.push({ key: day, from: day, to: day, kind: "day" })
+    }
+    return result
+  }
+  if (length <= 13 * 7) {
+    for (let monday = periodRange("week", range[0])[0]; monday <= range[1]; monday = addDays(monday, 7)) {
+      const sunday = addDays(monday, 6)
+      result.push({
+        key: monday,
+        from: monday < range[0] ? range[0] : monday,
+        to: sunday > range[1] ? range[1] : sunday,
+        kind: "week",
+      })
     }
     return result
   }

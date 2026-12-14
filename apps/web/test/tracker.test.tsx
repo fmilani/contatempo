@@ -385,6 +385,21 @@ test("a bar per day shows its time, and pressing one opens that day in the list"
   expect(document.querySelectorAll("[data-highlight]")).toHaveLength(1)
 })
 
+// A month is charted by its weeks, from Monday, cut to the month; pressing one shows that week,
+// the whole of it, as pressing a month in a year shows that month.
+test("a month has a bar a week, and pressing one shows that week", async () => {
+  const { user, queries } = await setupHistory()
+  await user.click(screen.getByRole("radio", { name: "Month" }))
+  const chart = await waitFor(() => summary().getByRole("list", { name: "Time by week" }))
+  expect(within(chart).getAllByRole("listitem")).toHaveLength(6)
+  // Nov 1 is a Sunday: the first week is that one day.
+  expect(within(chart).getByRole("img", { name: "November 1: nothing tracked" })).toBeTruthy()
+
+  await user.click(within(chart).getByRole("button", { name: /^November 9 – 15: 3h 15m;/ }))
+  expect(queries.at(-1)?.range).toEqual(["2026-11-09", "2026-11-15"])
+  expect(await screen.findByRole("heading", { name: "Nov 9 – 15" })).toBeTruthy()
+})
+
 test("the total and each label are compared with the period before", async () => {
   const lastWeek = (entry: Entry, minutes: number): Entry => ({
     ...entry,

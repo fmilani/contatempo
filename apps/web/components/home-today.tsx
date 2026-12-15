@@ -107,37 +107,45 @@ function HomeToday() {
 
   return (
     <>
-      {running && now ? (
-        <section aria-label="Timer" className="home-timer">
-          <span className="home-timer-clock">
-            <span aria-hidden="true" className="live-dot" />
-            <span role="timer" aria-label="Elapsed time">
-              {formatClock(durationOf(running, now))}
+      {/* The play button or the timer, in one place as tall as the timer: with the button, an
+          unseen copy of the timer holds the height, so the page doesn't move when one takes the
+          other's place. A copy rather than a fixed height, so it follows the font and its size. */}
+      <div className="home-control">
+        {running && now ? (
+          <section aria-label="Timer" className="home-timer">
+            <span className="home-timer-clock">
+              <span aria-hidden="true" className="live-dot" />
+              <span role="timer" aria-label="Elapsed time">
+                {formatClock(durationOf(running, now))}
+              </span>
             </span>
-          </span>
-          <span className="home-timer-text">
-            {running.description.trim() ? (
-              <DescriptionText description={running.description} labels={byId} />
-            ) : (
-              <span className="text-(--ui-muted-foreground)">No description</span>
-            )}
-          </span>
-          <span className="home-timer-actions">
-            <Button
-              data-variant="solid"
-              className="home-timer-stop"
-              aria-keyshortcuts={hint.ariaKeyshortcuts}
-              onClick={() => store.stop()}
-            >
-              <StopIcon />
-              Stop
-            </Button>
-            <Button render={<Link href="/today" prefetch />}>Open</Button>
-          </span>
-        </section>
-      ) : (
-        <PlayButton />
-      )}
+            <span className="home-timer-text">
+              {running.description.trim() ? (
+                <DescriptionText description={running.description} labels={byId} />
+              ) : (
+                <span className="text-(--ui-muted-foreground)">No description</span>
+              )}
+            </span>
+            <span className="home-timer-actions">
+              <Button
+                data-variant="solid"
+                className="home-timer-stop"
+                aria-keyshortcuts={hint.ariaKeyshortcuts}
+                onClick={() => store.stop()}
+              >
+                <StopIcon />
+                Stop
+              </Button>
+              <Button render={<Link href="/today" prefetch />}>Open</Button>
+            </span>
+          </section>
+        ) : (
+          <>
+            <PlayButton />
+            <TimerShape />
+          </>
+        )}
+      </div>
       {/* Its line is kept while today is read, so the page doesn't shift when it fills in. Before
           anything was ever tracked here, it says how to start instead. The key hint is for a
           keyboard: screen readers have it from the button's aria-keyshortcuts. */}
@@ -153,7 +161,10 @@ function HomeToday() {
         ) : null}
       </p>
       <p className="home-key" aria-hidden="true">
-        or press <kbd>{key}</kbd> to {running ? "stop" : "start"}
+        or press <kbd>{key}</kbd> to{" "}
+        <span className="home-key-verb" data-other={running ? "start" : "stop"}>
+          <span>{running ? "stop" : "start"}</span>
+        </span>
       </p>
       <nav aria-label="Pages" className="home-pages">
         <Button render={<Link href="/today" prefetch />}>
@@ -166,6 +177,27 @@ function HomeToday() {
         </Button>
       </nav>
     </>
+  )
+}
+
+// The running timer's shape, unseen and out of reach: the clock, a line of text and the buttons,
+// at the size the real ones take, to hold their room while the play button shows.
+function TimerShape() {
+  return (
+    <div className="home-timer home-timer-shape" aria-hidden="true" inert>
+      <span className="home-timer-clock">
+        <span className="live-dot" />
+        0:00:00
+      </span>
+      <span className="home-timer-text">{"\u00a0"}</span>
+      <span className="home-timer-actions">
+        <Button data-variant="solid" className="home-timer-stop" tabIndex={-1}>
+          <StopIcon />
+          Stop
+        </Button>
+        <Button tabIndex={-1}>Open</Button>
+      </span>
+    </div>
   )
 }
 

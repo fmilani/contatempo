@@ -9,7 +9,7 @@ import {
 } from "@ui-sdk/react/popover"
 import { useShortcut, useShortcutHint } from "@ui-sdk/react/shortcuts"
 import Link from "next/link"
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react"
 import type { Entry, Label } from "@/lib/api"
 import { labelIdsIn, normalizeDescription, readableDescription } from "@/lib/description"
 import { durationOf, formatClock } from "@/lib/time"
@@ -204,7 +204,9 @@ function HeaderTimer() {
   useEffect(() => {
     startRef.current = start
   })
-  useEffect(() => store.listenStart((at) => startRef.current(at)), [store])
+  // Before paint, as the page's ask is: coming from the home page the header mounts with the page,
+  // and listening only after paint would show the list without the new timer's row for a frame.
+  useLayoutEffect(() => store.listenStart((at) => startRef.current(at)), [store])
 
   useShortcut("s", () => (running ? stop() : start()), {
     description: "Start or stop the timer",

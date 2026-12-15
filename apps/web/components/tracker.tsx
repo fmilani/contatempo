@@ -2,12 +2,12 @@
 
 import { Button } from "@ui-sdk/react/button"
 import {
-  useEffect,
   useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react"
 import { toast } from "@ui-sdk/react/toast"
 import type { ReportResult } from "@/app/report-action"
@@ -85,6 +85,74 @@ const loading = (
   </p>
 )
 
+// Each page's top, shared by the page and by what stands in for it before the browser knows the
+// day, so the stand-in can't drift from the real one: the same rows, at the same size.
+
+// Today's: its name over the day's total, and Add entry. Without a total yet, the line is kept.
+function TodayHeading({ total, onAddEntry }: { total: number | null; onAddEntry?: () => void }) {
+  return (
+    <div className="flex items-end justify-between gap-4">
+      <div>
+        <h1 id="today-heading" className="history-caption">
+          Today
+        </h1>
+        {total === null ? (
+          <p className="history-total" aria-hidden="true">
+            {"\u00a0"}
+          </p>
+        ) : (
+          <p className="history-total" aria-describedby="today-heading">
+            {formatDuration(total)}
+          </p>
+        )}
+      </div>
+      <Button onClick={onAddEntry} disabled={!onAddEntry}>
+        Add entry
+      </Button>
+    </div>
+  )
+}
+
+// History's: its name, and its buttons, Add entry last.
+function HistoryHeading({ children, onAddEntry }: { children?: ReactNode; onAddEntry?: () => void }) {
+  return (
+    <div className="flex items-center justify-between">
+      <h1 className="text-lg font-semibold">History</h1>
+      <div className="flex items-center gap-2">
+        {children}
+        <Button onClick={onAddEntry} disabled={!onAddEntry}>
+          Add entry
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+// What the server shows before the browser knows the day, until the page hydrates: the page's top
+// as it will be, so nothing moves when the real one takes its place.
+function TodayLoading() {
+  return (
+    <section aria-labelledby="today-heading" className="flex flex-col gap-4">
+      <TodayHeading total={null} />
+      {loading}
+    </section>
+  )
+}
+
+function HistoryLoading() {
+  return (
+    <>
+      <HistoryHeading />
+      {/* Week, Month and Year, and the arrows, as faint bars of their size. */}
+      <div className="period-picker" aria-hidden="true">
+        <span className="period-kind period-placeholder" />
+        <span className="period-step period-placeholder" />
+      </div>
+      {loading}
+    </>
+  )
+}
+
 const noLabels: string[] = []
 
 // Today's date in the page's zone, kept current past midnight. The server's, when it rendered the
@@ -111,7 +179,7 @@ type TodayViewProps = {
 function TodayView(props: TodayViewProps) {
   const timeZone = useTimeZone()
   const today = useToday(timeZone, props.initial?.today)
-  if (today === null) return loading
+  if (today === null) return <TodayLoading />
   return <TodayList key={today} {...props} today={today} />
 }
 
@@ -142,24 +210,16 @@ function TodayList({
     const at = takeStartRequest?.()
     if (at && !store.get().running) store.requestStart(at)
   })
-  useEffect(() => {
+  // Before the browser paints the list, so it's never seen without the new timer's row, which
+  // would push every other row down a moment later.
+  useLayoutEffect(() => {
     if (loaded) startIfAsked()
   }, [loaded])
 
   return (
     <>
       <section aria-labelledby="today-heading" className="flex flex-col gap-4">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h1 id="today-heading" className="history-caption">
-              Today
-            </h1>
-            <p className="history-total" aria-describedby="today-heading">
-              {formatDuration(total)}
-            </p>
-          </div>
-          <Button onClick={editing.addEntry}>Add entry</Button>
-        </div>
+        <TodayHeading total={total} onAddEntry={editing.addEntry} />
         {entries === null ? (
           loading
         ) : entries.length > 0 ? (
@@ -215,7 +275,7 @@ type HistoryViewProps = {
 function HistoryView(props: HistoryViewProps) {
   const timeZone = useTimeZone()
   const today = useToday(timeZone, props.initial?.today)
-  if (today === null) return loading
+  if (today === null) return <HistoryLoading />
   return <HistoryPeriod {...props} today={today} />
 }
 
@@ -345,25 +405,21 @@ function HistoryPeriod({
 
   return (
     <>
-      <div className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold">History</h1>
-        <div className="flex items-center gap-2">
-          {onEmailReport && entries?.length ? (
-            // On phones only the icon shows, so the name is set to the same words as the text.
-            <Button
-              onClick={emailReport}
-              aria-label="Email report"
-              title={reportsUsedUp ? "No reports left this month" : "Email me this report"}
-              disabled={reportsUsedUp}
-              focusableWhenDisabled
-            >
-              <MailIcon />
-              <span className="max-sm:hidden">Email report</span>
-            </Button>
-          ) : null}
-          <Button onClick={editing.addEntry}>Add entry</Button>
-        </div>
-      </div>
+      <HistoryHeading onAddEntry={editing.addEntry}>
+        {onEmailReport && entries?.length ? (
+          // On phones only the icon shows, so the name is set to the same words as the text.
+          <Button
+            onClick={emailReport}
+            aria-label="Email report"
+            title={reportsUsedUp ? "No reports left this month" : "Email me this report"}
+            disabled={reportsUsedUp}
+            focusableWhenDisabled
+          >
+            <MailIcon />
+            <span className="max-sm:hidden">Email report</span>
+          </Button>
+        ) : null}
+      </HistoryHeading>
       <PeriodPicker range={range} today={today} onRangeChange={setRange} />
       {all === null ? (
         loading
@@ -443,4 +499,4 @@ function highlight(item: HTMLElement) {
   setTimeout(done, 1200)
 }
 
-export { HistoryView, TodayView }
+export { HistoryLoading, HistoryView, TodayLoading, TodayView }

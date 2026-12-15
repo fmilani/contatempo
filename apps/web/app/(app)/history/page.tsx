@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
 import { HistoryRoute } from "@/components/history-route"
+import { HistoryLoading } from "@/components/tracker"
 import { serializeHistoryQuery, parseHistoryQuery } from "@/lib/history-query"
 import { getHistoryData } from "@/lib/server/history"
 
@@ -10,13 +11,8 @@ export const metadata: Metadata = { title: "History" }
 // browser, so the tab can be prefetched with them. Only they wait behind the fallback.
 export default function HistoryPage({ searchParams }: PageProps<"/history">) {
   return (
-    <Suspense
-      fallback={
-        <p role="status" className="text-(--ui-muted-foreground)">
-          Loading entries…
-        </p>
-      }
-    >
+    // The page's top as it will be, so nothing moves when the entries come.
+    <Suspense fallback={<HistoryLoading />}>
       <History searchParams={searchParams} />
     </Suspense>
   )

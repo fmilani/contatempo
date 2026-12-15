@@ -7,10 +7,58 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Stand-ins for Geist while it downloads, sized to take the same room, so text doesn't reflow
+   when it arrives. next/font makes one from Arial alone, which phones and most Linux desktops
+   don't have: there the system font stood in at its own size, and on some Linux desktops that's
+   a monospace one. These cover Arial's metric twins and Android's Roboto, regular and bold, each
+   scaled to Geist's average width and given its line metrics, as next/font works them out. */
+@font-face {
+  font-family: "Geist Fallback Arial";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans"),
+    local("Arimo"), local("Arimo-Regular");
+  font-weight: 100 550;
+  ascent-override: 95.94%;
+  descent-override: 28.16%;
+  line-gap-override: 0%;
+  size-adjust: 104.76%;
+}
+
+@font-face {
+  font-family: "Geist Fallback Arial";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"),
+    local("LiberationSans-Bold"), local("Arimo Bold"), local("Arimo-Bold");
+  font-weight: 551 900;
+  ascent-override: 98.65%;
+  descent-override: 28.96%;
+  line-gap-override: 0%;
+  size-adjust: 101.88%;
+}
+
+@font-face {
+  font-family: "Geist Fallback Roboto";
+  src: local("Roboto"), local("Roboto-Regular");
+  font-weight: 100 550;
+  ascent-override: 95.73%;
+  descent-override: 28.10%;
+  line-gap-override: 0%;
+  size-adjust: 104.99%;
+}
+
+@font-face {
+  font-family: "Geist Fallback Roboto";
+  src: local("Roboto Bold"), local("Roboto-Bold");
+  font-weight: 551 900;
+  ascent-override: 92.93%;
+  descent-override: 27.28%;
+  line-gap-override: 0%;
+  size-adjust: 108.15%;
+}
+
 :root {
   --ui-radius: 0.5rem;
   --ui-font-size: 0.875rem;
-  --ui-font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --ui-font-sans: var(--font-geist-sans), "Geist Fallback Arial", "Geist Fallback Roboto", ui-sans-serif,
+    system-ui, sans-serif;
   --ui-font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 
@@ -165,9 +213,30 @@ body {
   }
 }
 
+/* One line, cut with an ellipsis, so the timer is always as tall as the place kept for it. */
 .home-timer-text {
-  max-width: 22rem;
-  overflow-wrap: anywhere;
+  max-width: min(22rem, 100%);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Where the play button or the running timer goes. The page is prerendered, before the browser
+   knows whether a timer runs, so it shows the play button first, over an unseen copy of the timer
+   in the same cell: the place is as tall as the timer either way, at any font or text size, so
+   the page doesn't move when the timer takes the button's place. */
+.home-control {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+
+  & > * {
+    grid-area: 1 / 1;
+  }
+}
+
+.home-timer-shape {
+  visibility: hidden;
 }
 
 .home-timer-actions {
@@ -202,6 +271,24 @@ body {
   margin: -1.25rem 0 0;
   color: var(--ui-muted-foreground);
   font-size: 0.8125rem;
+
+  /* "start" and "stop" in one place, as wide as the longer, so the centered line keeps its width
+     and the key doesn't slide when the timer starts or stops. */
+  & .home-key-verb {
+    display: inline-grid;
+    justify-items: start;
+
+    & > *,
+    &::after {
+      grid-area: 1 / 1;
+    }
+
+    /* The other word, unseen, to hold the width. */
+    &::after {
+      content: attr(data-other);
+      visibility: hidden;
+    }
+  }
 
   & kbd {
     display: inline-block;
@@ -241,7 +328,8 @@ body {
 
 
 /* Under the play button: who's signed in, or that tracking stays in this browser. It keeps its
-   line while the browser reads the session, so the page doesn't shift when it fills in. */
+   line while the browser reads the session, so the page doesn't shift when it fills in. On a
+   phone the email and the why are left out, so either fits that one line. */
 .home-status {
   min-height: 1.5em;
   margin: 0;
@@ -262,7 +350,8 @@ body {
 }
 
 @media (max-width: 30rem) {
-  .home-status-email {
+  .home-status-email,
+  .home-status-why {
     display: none;
   }
 }
@@ -545,6 +634,10 @@ a[data-slot="button"] {
 .entry-row {
   --row-pad-block: 0.625rem;
   --row-pad-inline: 0.5rem;
+  /* One size for the whole row, running or finished, shown or being edited, so a row is the same
+     height whichever it is: stopping the timer or editing a description moves nothing. */
+  font-size: var(--ui-font-size);
+  line-height: var(--ui-line-height);
   display: grid;
   grid-template-columns: 9.5rem minmax(0, 1fr) auto auto;
   column-gap: 0.5rem;
@@ -570,6 +663,9 @@ a[data-slot="button"] {
   & > .entry-duration {
     grid-column: 4;
     grid-row: 1;
+    /* Room for up to "9h 59m", so the running timer's time, counting up from "0s", doesn't
+       widen its column every few seconds and move the description and the trash beside it. */
+    min-width: 3.625rem;
   }
 }
 
@@ -841,6 +937,9 @@ a[data-slot="button"] {
   align-self: center;
   width: 1.75rem;
   height: 1.75rem;
+  /* It reaches into the row's padding rather than making the line taller than its text, so a
+     finished row, which has it, is as tall as the running one, which doesn't. */
+  margin-block: -0.25rem;
   padding: 0;
   border: 0;
   border-radius: var(--ui-radius);
@@ -1003,11 +1102,6 @@ a[data-slot="button"] {
   }
 }
 
-/* The running timer's row isn't a button: it shows the entry while it counts. */
-.entry-row[data-running] {
-  font-size: var(--ui-font-size);
-  line-height: var(--ui-line-height);
-}
 
 .live-dot {
   width: 0.5rem;
@@ -1247,9 +1341,13 @@ a[data-slot="button"] {
   }
 }
 
+/* Room for up to "9h 59m", its text set at the end, so the date and the label dots beside it stay
+   put as the total changes width, like each minute while a timer runs. */
 .day-total {
   flex-shrink: 0;
+  min-width: 3.5rem;
   margin-inline-start: auto;
+  text-align: end;
   font-weight: 400;
 }
 
@@ -1314,8 +1412,14 @@ a[data-slot="button"] {
       border-radius: 9999px;
     }
 
+    /* It slides by transform, not by its left edge, so moving it is no layout change. The offset
+       is ui-sdk's --segmented-control-indicator-left, which its docs give for styling the
+       indicator (docs/components/segmented-control.md): if the indicator stops following the
+       pick after an update, look there first. */
     & [data-slot="segmented-control-indicator"] {
-      transition: left 180ms ease-out, width 180ms ease-out;
+      left: 0;
+      translate: var(--segmented-control-indicator-left) 0;
+      transition: translate 180ms ease-out, width 180ms ease-out;
     }
   }
 }
@@ -1346,6 +1450,18 @@ a[data-slot="button"] {
   & [data-slot="date-picker"] {
     flex: none;
     width: auto;
+  }
+}
+
+/* Before the page knows the day: Week, Month and Year, and the arrows, as faint bars of their size. */
+.period-placeholder {
+  display: block;
+  height: 2rem;
+  border-radius: 9999px;
+  background: var(--ui-muted);
+
+  &.period-kind {
+    height: calc(2rem + 2px);
   }
 }
 
@@ -1406,11 +1522,17 @@ a[data-slot="button"] {
   gap: 1.25rem;
 }
 
+/* The total on the left, the days on the right, and the comparison under both, across the whole
+   width, so it fits one line even on a phone. */
 .history-totals {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: 1rem;
+
+  & > .history-change {
+    grid-column: 1 / -1;
+  }
 }
 
 .history-caption {
@@ -1762,13 +1884,16 @@ a[data-slot="button"] {
   padding-inline: 1rem;
 }
 
-/* Idle: the name, then Start, pushed to the account picture. Running: the timer fills it. */
+/* Idle: the name, then Start, pushed to the account picture. Running: the timer fills it. As
+   tall as the running timer's pill from the first paint, before the browser knows whether one
+   runs, so neither the name nor the pill moves when it finds out. */
 .header-timer-slot {
   display: flex;
   flex: 1;
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
+  min-height: 2.5rem;
 }
 
 .header-brand {

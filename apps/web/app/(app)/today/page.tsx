@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { Suspense } from "react"
 import { TodayRoute } from "@/components/today-route"
+import { TodayLoading } from "@/components/tracker"
 import { getTodayData } from "@/lib/server/today"
 
 export const metadata: Metadata = { title: "Today" }
@@ -9,7 +10,8 @@ export const metadata: Metadata = { title: "Today" }
 // so the Today tab is prefetched with them. Only they wait behind the fallback.
 export default function TodayPage() {
   return (
-    <Suspense>
+    // The page's top as it will be, so nothing moves when the entries come.
+    <Suspense fallback={<TodayLoading />}>
       <Today />
     </Suspense>
   )

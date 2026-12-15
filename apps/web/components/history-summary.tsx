@@ -200,9 +200,6 @@ function HistorySummary({
         <div>
           <h2 className="history-caption">Tracked</h2>
           <p className="history-total">{formatDuration(total)}</p>
-          {/* Kept a line tall while the previous period loads, so nothing below jumps: a plain
-              space would collapse, a no-break one doesn't. */}
-          <p className="history-change">{change ?? "\u00a0"}</p>
         </div>
         {daysTracked > 0 ? (
           <p className="history-days">
@@ -211,6 +208,9 @@ function HistorySummary({
             {formatDuration(total / daysTracked)} a day
           </p>
         ) : null}
+        {/* Kept a line tall while the previous period loads, so nothing below jumps: a plain
+            space would collapse, a no-break one doesn't. */}
+        <p className="history-change">{change ?? "\u00a0"}</p>
       </div>
 
       {total > 0 ? (

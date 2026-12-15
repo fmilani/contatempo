@@ -38,7 +38,9 @@ test("signed out, the home page says tracking stays in this browser, with a way 
       <HomeStatus />
     </AppData>
   )
-  expect(screen.getByText(/Not signed in, so it stays in this browser/)).toBeTruthy()
+  // The why is in its own span, left out on phones: the line reads whole on wider screens.
+  const status = document.querySelector(".home-status")!
+  expect(status.textContent).toContain("Not signed in, so it stays in this browser.")
   expect(screen.getByRole("link", { name: "Sign in to sync" }).getAttribute("href")).toBe("/login")
   expect(screen.getByRole("button", { name: "Account" })).toBeTruthy()
 })

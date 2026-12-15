@@ -40,7 +40,7 @@ function HomeStatus() {
   }
   return (
     <p className="home-status">
-      Not signed in, so it stays in this browser.{" "}
+      Not signed in<span className="home-status-why">, so it stays in this browser</span>.{" "}
       <Link href="/login" className="whitespace-nowrap">
         Sign in to sync
       </Link>

@@ -214,8 +214,13 @@ function useTracker(
   const entriesOf = (at: EntryFilter) => lists.get(keyOf(at))?.entries ?? null
   const entries = entriesOf(filter)
 
+  // The store's labels, once it has them. Before, like on the server, which renders the page
+  // without the store ever being seeded, the server's own: the HTML then has the time by label,
+  // and it doesn't appear, pushing the list down, once the browser seeds the store.
+  const labels = timer.labelsKnown || initial?.filterKey !== key ? timer.labels : initial.labels
+
   return {
-    labels: timer.labels,
+    labels,
     running: timer.running,
     runningKnown: timer.known,
     entries: entries ?? (entries === null ? null : noEntries),

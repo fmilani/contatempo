@@ -2001,6 +2001,28 @@ test("History starts with the server's data, and reads only the running timer it
   }
 })
 
+// The server renders the page without the store ever being seeded, since that happens in a layout
+// effect, which it doesn't run: the labels it read are used meanwhile, so its HTML already has the
+// time by label, and nothing appears and pushes the list down once the browser takes over.
+test("History's HTML from the server already has the time by label", async () => {
+  const { renderToString } = await import("react-dom/server")
+  const { filterKey } = await import("@/lib/history-query")
+  const { rangeToInstants } = await import("@/lib/time")
+  const fake = createFakeApi({ labels: [work, admin], entries })
+  const week = fixtureWeek.range!
+  const { from, to } = rangeToInstants(week)
+  const finished = entries.filter((entry) => entry.endedAt !== null)
+  const initial = { filterKey: filterKey(from, to, []), today: "2026-11-15", labels: [work, admin], entries: finished, previous: [] }
+
+  const html = renderToString(
+    <TrackerProvider>
+      <HistoryView api={fake.api} query={fixtureWeek} onQueryChange={() => {}} initial={initial} />
+    </TrackerProvider>
+  )
+  expect(html).toContain('aria-label="Time by label"')
+  expect(html).toContain("Invoices")
+})
+
 test("server data for other filters, like days read before the time zone was known, isn't used", async () => {
   const { filterKey } = await import("@/lib/history-query")
   const { TimeZoneProvider } = await import("@/components/time-zone")

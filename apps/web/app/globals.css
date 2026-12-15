@@ -189,7 +189,8 @@ body {
 }
 
 /* The running timer, in the play button's place: its time, what it's for, Stop and Open. */
-.home-timer {
+.home-timer,
+.home-timer-shape {
   display: flex;
   flex-direction: column;
   align-items: center;

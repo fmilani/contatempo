@@ -181,10 +181,11 @@ function HomeToday() {
 }
 
 // The running timer's shape, unseen and out of reach: the clock, a line of text and the buttons,
-// at the size the real ones take, to hold their room while the play button shows.
+// at the size the real ones take, to hold their room while the play button shows. Its class isn't
+// .home-timer, which means a running timer to whatever looks for one, like the smoke test.
 function TimerShape() {
   return (
-    <div className="home-timer home-timer-shape" aria-hidden="true" inert>
+    <div className="home-timer-shape" aria-hidden="true" inert>
       <span className="home-timer-clock">
         <span className="live-dot" />
         0:00:00

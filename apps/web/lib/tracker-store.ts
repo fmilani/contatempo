@@ -1,5 +1,6 @@
 import { toast } from "@ui-sdk/react/toast"
 import { LABEL_COLORS, OfflineError, type Api, type Entry, type Label } from "./api"
+import { DESCRIPTION_LIMIT, joinLabelText, unlinkLabel } from "./description"
 
 // The app's one copy of the labels and the running timer, and the one queue every change goes
 // through. It lives in the app's layout, above the pages, so the header, the tab's title and
@@ -154,6 +155,22 @@ export function createTrackerStore(initialApi?: Api) {
     })
   }
 
+  // An entry with the label's `#name` text made the label again, as the server does, when its text
+  // still fits.
+  const joinedTo = (entry: Entry, label: Label): Entry => {
+    const description = joinLabelText(entry.description, label)
+    if (description === null || description.length > DESCRIPTION_LIMIT) return entry
+    return { ...entry, description, labelIds: [...new Set([...entry.labelIds, label.id])] }
+  }
+  const joinText = (label: Label): EntriesChange => (list, place) => {
+    let next = list
+    for (const entry of list) {
+      const joined = joinedTo(entry, label)
+      if (joined !== entry) next = place(next, joined)
+    }
+    return next
+  }
+
   // The finished entry a running one becomes when it's stopped at `at`.
   const ended = (running: Entry, at: string): EntriesChange => (list, place) =>
     place(list, { ...running, endedAt: at })
@@ -278,19 +295,96 @@ export function createTrackerStore(initialApi?: Api) {
       )
     },
 
-    createLabel(name: string): Label {
+    // A new label joins the entries that name it as plain text, like those a deleted one left,
+    // here at once and on the server as it saves.
+    createLabel(name: string, color?: string): Label {
       const existing = state.labels.find((label) => label.name.toLowerCase() === name.toLowerCase())
       if (existing) return existing
       const label = {
         id: crypto.randomUUID(),
         name,
-        color: LABEL_COLORS[state.labels.length % LABEL_COLORS.length],
+        color: color ?? LABEL_COLORS[state.labels.length % LABEL_COLORS.length],
       }
       mutate(
-        { timer: (current) => ({ ...current, labels: [...current.labels, label].sort(byName) }) },
+        {
+          timer: (current) => ({
+            ...current,
+            labels: [...current.labels, label].sort(byName),
+            running: current.running ? joinedTo(current.running, label) : null,
+          }),
+          entries: joinText(label),
+        },
         (api) => api.createLabel(label)
       )
       return label
+    },
+
+    // Renames or recolours a label: every entry shows it at once, since descriptions point to the
+    // label's id. A new name joins the entries that say it as text, as creating one does. Refused
+    // when another label has the name.
+    updateLabel(label: Label): string | null {
+      const old = state.labels.find((other) => other.id === label.id)
+      if (!old) return "That label no longer exists."
+      const taken = state.labels.find(
+        (other) => other.id !== label.id && other.name.toLowerCase() === label.name.toLowerCase()
+      )
+      if (taken) return `There's already a label called “${taken.name}”.`
+      const renamed = old.name.toLowerCase() !== label.name.toLowerCase()
+      mutate(
+        {
+          timer: (current) => ({
+            ...current,
+            labels: current.labels.map((other) => (other.id === label.id ? label : other)).sort(byName),
+            running: current.running && renamed ? joinedTo(current.running, label) : current.running,
+          }),
+          entries: renamed ? joinText(label) : undefined,
+        },
+        (api) => api.updateLabel(label)
+      )
+      return null
+    },
+
+    // Deletes a label. Its entries keep their time, and say `#name` as plain text where it was,
+    // so making the label again, as Undo does, joins them back.
+    deleteLabel(id: string) {
+      const label = state.labels.find((other) => other.id === id)
+      if (!label) return
+      const unlink = (entry: Entry): Entry =>
+        entry.labelIds.includes(id) || entry.description.includes(`#<label:${id}>`)
+          ? {
+              ...entry,
+              description: unlinkLabel(entry.description, label),
+              labelIds: entry.labelIds.filter((other) => other !== id),
+            }
+          : entry
+      mutate(
+        {
+          timer: (current) => ({
+            ...current,
+            labels: current.labels.filter((other) => other.id !== id),
+            running: current.running ? unlink(current.running) : null,
+          }),
+          entries: (list) => list.map(unlink),
+        },
+        (api) => api.deleteLabel(id)
+      )
+    },
+
+    // Undoes a delete: the label again, with its id, color and name, joining back the entries
+    // its name was left on as text.
+    restoreLabel(label: Label) {
+      if (state.labels.some((other) => other.name.toLowerCase() === label.name.toLowerCase())) return
+      mutate(
+        {
+          timer: (current) => ({
+            ...current,
+            labels: [...current.labels, label].sort(byName),
+            running: current.running ? joinedTo(current.running, label) : null,
+          }),
+          entries: joinText(label),
+        },
+        (api) => api.createLabel(label)
+      )
     },
 
     // A running entry is the timer, like its start moved earlier; a finished one goes in the lists.

@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@ui-sdk/react/avatar"
 import { Button } from "@ui-sdk/react/button"
 import {
   Popover,
+  PopoverClose,
   PopoverContent,
   PopoverDescription,
   PopoverTitle,
@@ -20,7 +21,7 @@ import {
 } from "@ui-sdk/react/segmented-control"
 import Link from "next/link"
 import { useCallback, useEffect, useId, useState } from "react"
-import { LogInIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon, UserIcon } from "./icons"
+import { LogInIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon, TagIcon, UserIcon } from "./icons"
 import { REPORTS_PER_MONTH, reportsResetOn } from "@/lib/report"
 import { colorScheme } from "./theme"
 
@@ -156,6 +157,12 @@ function AccountMenu({
         ) : (
           <PopoverTitle className="sr-only">Account</PopoverTitle>
         )}
+        <div className="account-links">
+          <PopoverClose className="account-action" render={<Link href="/labels" />}>
+            <TagIcon />
+            Labels
+          </PopoverClose>
+        </div>
         {reports.left !== null ? <ReportsLeft left={reports.left} /> : null}
         <div className="account-theme">
           <span id={themeLabel} className="account-theme-label">

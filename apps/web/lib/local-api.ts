@@ -1,4 +1,5 @@
 import type { Api, Entry, Label } from "./api"
+import { DESCRIPTION_LIMIT, joinLabelText, unlinkLabel } from "./description"
 
 // The same Api the server gives signed-in users, kept in this browser's IndexedDB, for people who
 // haven't signed in. It follows the server's rules, so the app can't tell the two apart: one
@@ -86,6 +87,17 @@ export function createLocalApi(): Api & {
     if (!ids.every((id) => known.has(id))) throw new Error("That label no longer exists.")
   }
 
+  // Joins the entries that say the label's name as text to it, as the server does: only those
+  // whose text still fits.
+  async function joinText(tx: IDBTransaction, label: Label) {
+    const store = tx.objectStore("entries")
+    for (const entry of await allEntries(tx)) {
+      const description = joinLabelText(entry.description, label)
+      if (description === null || description.length > DESCRIPTION_LIMIT) continue
+      store.put({ ...entry, description, labelIds: [...new Set([...entry.labelIds, label.id])] })
+    }
+  }
+
   // Ends the running timer at `at`, never before it started, like the server does.
   async function stopRunning(tx: IDBTransaction, at: string) {
     const store = tx.objectStore("entries")
@@ -103,12 +115,43 @@ export function createLocalApi(): Api & {
     },
 
     async createLabel(label) {
-      await write(["labels"], async (tx) => {
+      await write(["labels", "entries"], async (tx) => {
         const labels = await allLabels(tx)
         if (labels.some((other) => other.name.toLowerCase() === label.name.toLowerCase())) {
           throw new Error(`There's already a label named ${label.name}.`)
         }
         tx.objectStore("labels").add(label)
+        await joinText(tx, label)
+      })
+    },
+
+    async updateLabel(label) {
+      await write(["labels", "entries"], async (tx) => {
+        const labels = await allLabels(tx)
+        const old = labels.find((other) => other.id === label.id)
+        if (!old) throw new Error("That label no longer exists.")
+        if (labels.some((other) => other.id !== label.id && other.name.toLowerCase() === label.name.toLowerCase())) {
+          throw new Error(`There's already a label named ${label.name}.`)
+        }
+        tx.objectStore("labels").put({ id: label.id, name: label.name, color: label.color })
+        if (old.name.toLowerCase() !== label.name.toLowerCase()) await joinText(tx, label)
+      })
+    },
+
+    async deleteLabel(id) {
+      await write(["labels", "entries"], async (tx) => {
+        const label = (await allLabels(tx)).find((other) => other.id === id)
+        if (!label) return
+        const store = tx.objectStore("entries")
+        for (const entry of await allEntries(tx)) {
+          if (!entry.labelIds.includes(id) && !entry.description.includes(`#<label:${id}>`)) continue
+          store.put({
+            ...entry,
+            description: unlinkLabel(entry.description, label),
+            labelIds: entry.labelIds.filter((other) => other !== id),
+          })
+        }
+        tx.objectStore("labels").delete(id)
       })
     },
 

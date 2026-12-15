@@ -411,7 +411,14 @@ body {
   padding: 0.25rem;
 }
 
+/* The account's pages, like Labels, under who's signed in. */
+.account-links {
+  display: flex;
+  flex-direction: column;
+}
+
 /* Sign in or out, across the bottom, under a line. */
+.account-links,
 .account-actions {
   display: flex;
   flex-direction: column;
@@ -2139,5 +2146,147 @@ a[data-slot="button"] {
     border-color: var(--ui-primary);
     background: var(--ui-primary);
     color: var(--ui-primary-foreground);
+  }
+}
+
+/* The Labels page: a row per label, its color, its name and what it's on, and the bin. */
+.labels-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  list-style: none;
+}
+
+.labels-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.25rem;
+  border-bottom: 1px solid var(--ui-border);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+/* The picker is only the dot: it takes the dot's width, not its own column's. */
+.labels-row > [data-slot="color-picker"] {
+  display: contents;
+}
+
+/* The label's color as a dot, which opens the eight colors. */
+.labels-swatch {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--ui-muted);
+  }
+
+  & [data-slot="color-picker-swatch"] {
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 9999px;
+    background: var(--color-picker-color);
+    box-shadow: 0 0 0 2px var(--ui-background), 0 0 0 3px var(--ui-border);
+  }
+}
+
+.labels-colors [data-slot="color-picker-swatches"] {
+  display: grid;
+  grid-template-columns: repeat(4, 1.75rem);
+  gap: 0.5rem;
+
+  & [data-slot="color-picker-swatch-item"] {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 9999px;
+    background: var(--color-picker-color);
+    cursor: pointer;
+
+    &[data-selected] {
+      box-shadow: 0 0 0 2px var(--ui-background), 0 0 0 4px var(--ui-foreground);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--ui-ring-border);
+      outline-offset: 2px;
+    }
+  }
+}
+
+/* The name, which edits in place, over what the label is on. The input takes the button's line,
+   so the row keeps its height. */
+.labels-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  & [data-slot="input"] {
+    height: 1.75rem;
+    margin-block: -0.1875rem -0.0625rem;
+  }
+}
+
+.labels-name-button {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.375rem;
+  text-align: start;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: text;
+
+  &:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--ui-border);
+    text-underline-offset: 3px;
+  }
+}
+
+.labels-usage {
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.labels-error {
+  margin-top: 0.25rem;
+  color: var(--ui-destructive);
+  font-size: 0.75rem;
+}
+
+.labels-delete {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ui-muted-foreground);
+
+  &:hover {
+    background: var(--ui-muted);
+    color: var(--ui-foreground);
+  }
+
+  & svg {
+    width: 1rem;
+    height: 1rem;
   }
 }

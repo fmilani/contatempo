@@ -1,4 +1,5 @@
 import type { Api, Entry, Label } from "@/lib/api"
+import { joinLabelText, unlinkLabel } from "@/lib/description"
 
 export function createFakeApi(seed: { labels?: Label[]; entries?: Entry[] } = {}) {
   let labels = [...(seed.labels ?? [])]
@@ -32,6 +33,15 @@ export function createFakeApi(seed: { labels?: Label[]; entries?: Entry[] } = {}
     if (!ids.every((id) => labels.some((label) => label.id === id))) throw new Error("Unknown label")
   }
 
+  const joinText = (label: Label) => {
+    entries = entries.map((entry) => {
+      const description = joinLabelText(entry.description, label)
+      return description === null
+        ? entry
+        : { ...entry, description, labelIds: [...new Set([...entry.labelIds, label.id])] }
+    })
+  }
+
   const stopRunning = (now: string) => {
     entries = entries.map((entry) => (entry.endedAt === null ? { ...entry, endedAt: now } : entry))
   }
@@ -41,6 +51,25 @@ export function createFakeApi(seed: { labels?: Label[]; entries?: Entry[] } = {}
     createLabel: (label) =>
       write(() => {
         labels = [...labels, label]
+        joinText(label)
+      }),
+    updateLabel: (label) =>
+      write(() => {
+        const old = labels.find((other) => other.id === label.id)
+        if (!old) throw new Error("Label not found")
+        labels = labels.map((other) => (other.id === label.id ? { ...label } : other))
+        if (old.name.toLowerCase() !== label.name.toLowerCase()) joinText(label)
+      }),
+    deleteLabel: (id) =>
+      write(() => {
+        const label = labels.find((other) => other.id === id)
+        if (!label) return
+        labels = labels.filter((other) => other.id !== id)
+        entries = entries.map((entry) => ({
+          ...entry,
+          description: unlinkLabel(entry.description, label),
+          labelIds: entry.labelIds.filter((other) => other !== id),
+        }))
       }),
     getRunning: () => read(() => entries.find((entry) => entry.endedAt === null) ?? null),
     listEntries: ({ from, to, labelIds, limit }) =>

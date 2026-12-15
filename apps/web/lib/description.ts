@@ -38,6 +38,26 @@ export function normalizeDescription(text: string) {
   return text.replace(/\s+/g, " ").trim()
 }
 
+// Where a label's name sits in text as plain text, `#name`, in any case, and not as the start of a
+// longer word: `#fix`, not `#fixed` or `#fix_it`. The same rule as the server's label_text_pattern.
+export function labelTextPattern(name: string) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")
+  return new RegExp(`#${escaped}(?![\\p{L}\\p{N}_])`, "giu")
+}
+
+// A description with the label's `#name` text made the label again, or null when it has none.
+export function joinLabelText(description: string, label: Label) {
+  const pattern = labelTextPattern(label.name)
+  if (!pattern.test(description)) return null
+  pattern.lastIndex = 0
+  return description.replace(pattern, labelToken(label.id))
+}
+
+// A description with a deleted label as its name in plain text, `#name`, where it was.
+export function unlinkLabel(description: string, label: Label) {
+  return description.replaceAll(labelToken(label.id), `#${label.name}`)
+}
+
 // A description as people read it, with each label as #name, for names and announcements.
 export function readableDescription(description: string, byId: Map<string, Label>) {
   return description.replace(LABEL, (_, id: string) => `#${byId.get(id)?.name ?? "unknown label"}`)

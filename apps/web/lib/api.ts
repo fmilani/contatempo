@@ -33,7 +33,13 @@ export function matchesFilter(entry: Entry, filter: EntryFilter) {
 // The app picks the ids of what it creates, so it can show new things before the server answers.
 export type Api = {
   listLabels(): Promise<Label[]>
+  // Making a label joins the entries that name it as plain text, `#name`, like those a deleted
+  // label left: they get it back, in their text and their labels.
   createLabel(label: Label): Promise<void>
+  // A new name, or color. A new name joins the entries that say it as text, as creating does.
+  updateLabel(label: Label): Promise<void>
+  // Deletes a label. Its entries keep their time, and say `#name` as plain text where it was.
+  deleteLabel(id: string): Promise<void>
   getRunning(): Promise<Entry | null>
   listEntries(filter: EntryFilter): Promise<Entry[]>
   startTimer(id: string, at: string): Promise<void>
@@ -89,8 +95,16 @@ export function createApi(supabase: SupabaseClient<Database>): Api {
       return check(await supabase.from("labels").select("id, name, color").order("name")) ?? []
     },
 
-    async createLabel(label) {
-      check(await supabase.from("labels").insert(label))
+    async createLabel({ id, name, color }) {
+      check(await supabase.rpc("create_label", { p_id: id, p_name: name, p_color: color }))
+    },
+
+    async updateLabel({ id, name, color }) {
+      check(await supabase.rpc("update_label", { p_id: id, p_name: name, p_color: color }))
+    },
+
+    async deleteLabel(id) {
+      check(await supabase.rpc("delete_label", { p_id: id }))
     },
 
     async getRunning() {

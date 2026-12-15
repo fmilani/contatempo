@@ -147,6 +147,17 @@ export type Database = {
     }
     Functions: {
       claim_report_send: { Args: never; Returns: string | null }
+      create_label: {
+        Args: { p_color: string; p_id: string; p_name: string }
+        Returns: undefined
+      }
+      delete_label: { Args: { p_id: string }; Returns: undefined }
+      join_label_text: { Args: { p_label_id: string }; Returns: undefined }
+      label_text_pattern: { Args: { p_name: string }; Returns: string }
+      update_label: {
+        Args: { p_color: string; p_id: string; p_name: string }
+        Returns: undefined
+      }
       release_report_send: { Args: { p_id: string }; Returns: undefined }
       report_sends_left: { Args: never; Returns: number }
       replace_entry_labels: {

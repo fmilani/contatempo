@@ -90,3 +90,43 @@ test("everything can be read out, and cleared once it lives elsewhere", async ()
   await api.clear()
   expect(await api.exportAll()).toEqual({ labels: [], entries: [] })
 })
+
+// Deleting a label keeps its entries and their time; where it was, they say #name as plain text.
+// Making it again, by name, joins them back: the text becomes the label, and the entry gets it.
+test("a deleted label leaves #name in its entries, and making it again joins them back", async () => {
+  const api = createLocalApi()
+  const fix: Label = { id: "fix", name: "fix", color: "#db2777" }
+  await api.createLabel(work)
+  await api.createLabel(fix)
+  await api.saveEntry({ ...entry("a", 9, 10, ["work", "fix"]), description: "Bug #<label:work> #<label:fix>" }, true)
+  await api.saveEntry({ ...entry("b", 11, 12), description: "Says #fixed, not the label" }, true)
+
+  await api.deleteLabel("fix")
+  expect((await api.listLabels()).map((label) => label.name)).toEqual(["Work"])
+  const [, a] = await api.listEntries({ labelIds: [] })
+  expect(a).toMatchObject({ description: "Bug #<label:work> #fix", labelIds: ["work"], endedAt: at(10) })
+
+  // Made again under the same name, in another case even: a's #fix joins it; b's #fixed doesn't.
+  await api.createLabel({ id: "fix2", name: "Fix", color: "#db2777" })
+  const [b, again] = await api.listEntries({ labelIds: [] })
+  expect(again).toMatchObject({ description: "Bug #<label:work> #<label:fix2>", labelIds: ["work", "fix2"] })
+  expect(b.description).toBe("Says #fixed, not the label")
+})
+
+test("renaming or recoloring a label keeps its entries, and a new name joins the text that says it", async () => {
+  const api = createLocalApi()
+  await api.createLabel(work)
+  await api.saveEntry({ ...entry("a", 9, 10, ["work"]), description: "#<label:work>" }, true)
+  await api.saveEntry({ ...entry("b", 11, 12), description: "Left as #client text" }, true)
+
+  await api.updateLabel({ ...work, color: "#16a34a" })
+  expect(await api.listLabels()).toEqual([{ ...work, color: "#16a34a" }])
+  await api.updateLabel({ id: "work", name: "Client", color: "#16a34a" })
+  const [b, a] = await api.listEntries({ labelIds: ["work"] })
+  expect(a.description).toBe("#<label:work>")
+  expect(b).toMatchObject({ description: "Left as #<label:work> text", labelIds: ["work"] })
+
+  // A name another label has is refused.
+  await api.createLabel({ id: "x", name: "Admin", color: "#2563eb" })
+  await expect(api.updateLabel({ id: "x", name: "client", color: "#2563eb" })).rejects.toThrow("already a label")
+})

@@ -234,6 +234,9 @@ function useTracker(
     stop: store.stop,
     setDetails: store.setDetails,
     createLabel: store.createLabel,
+    updateLabel: store.updateLabel,
+    deleteLabel: store.deleteLabel,
+    restoreLabel: store.restoreLabel,
     saveEntry: (entry: Entry, create: boolean) => store.saveEntry(entry, create),
     deleteEntry: (id: string) => store.deleteEntry(id),
   }

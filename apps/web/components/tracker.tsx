@@ -26,6 +26,7 @@ import { CollapseAllToggle, EntryList, useDayCollapse } from "./entry-list"
 import { HistorySummary } from "./history-summary"
 import { MailIcon } from "./icons"
 import { PeriodPicker } from "./period-picker"
+import { Bar, HistorySkeleton, TodaySkeleton } from "./skeleton"
 import { useTrackerStore } from "./timer-slot"
 import { useNow } from "./use-now"
 import { useTimeZone } from "./time-zone"
@@ -79,16 +80,35 @@ function useEntryEditing(tracker: Tracker) {
   return { addEntry, listProps, dialogs }
 }
 
-const loading = (
-  <p role="status" className="text-(--ui-muted-foreground)">
+// While the entries load: said to screen readers, and shown as the page's shape in faint bars,
+// sized from the loaded page, so it doesn't jump from a line of text to a full page.
+const loadingStatus = (
+  <p role="status" className="sr-only">
     Loading entries…
   </p>
 )
 
+const todayLoading = (
+  <>
+    {loadingStatus}
+    <TodaySkeleton />
+  </>
+)
+
+function HistoryEntriesLoading({ range, today }: { range?: DayRange; today?: string }) {
+  return (
+    <>
+      {loadingStatus}
+      <HistorySkeleton range={range} today={today} />
+    </>
+  )
+}
+
 // Each page's top, shared by the page and by what stands in for it before the browser knows the
 // day, so the stand-in can't drift from the real one: the same rows, at the same size.
 
-// Today's: its name over the day's total, and Add entry. Without a total yet, the line is kept.
+// Today's: its name over the day's total, and Add entry. Without a total yet, a faint bar keeps its
+// line.
 function TodayHeading({ total, onAddEntry }: { total: number | null; onAddEntry?: () => void }) {
   return (
     <div className="flex items-end justify-between gap-4">
@@ -98,7 +118,7 @@ function TodayHeading({ total, onAddEntry }: { total: number | null; onAddEntry?
         </h1>
         {total === null ? (
           <p className="history-total" aria-hidden="true">
-            {"\u00a0"}
+            <Bar width="5ch" />
           </p>
         ) : (
           <p className="history-total" aria-describedby="today-heading">
@@ -134,12 +154,13 @@ function TodayLoading() {
   return (
     <section aria-labelledby="today-heading" className="flex flex-col gap-4">
       <TodayHeading total={null} />
-      {loading}
+      {todayLoading}
     </section>
   )
 }
 
-function HistoryLoading() {
+// The period, when it's known, so the chart has its bars; before the URL is read, a week's.
+function HistoryLoading({ range, today }: { range?: DayRange; today?: string }) {
   return (
     <>
       <HistoryHeading />
@@ -148,7 +169,7 @@ function HistoryLoading() {
         <span className="period-kind period-placeholder" />
         <span className="period-step period-placeholder" />
       </div>
-      {loading}
+      <HistoryEntriesLoading range={range} today={today} />
     </>
   )
 }
@@ -221,7 +242,7 @@ function TodayList({
       <section aria-labelledby="today-heading" className="flex flex-col gap-4">
         <TodayHeading total={total} onAddEntry={editing.addEntry} />
         {entries === null ? (
-          loading
+          todayLoading
         ) : entries.length > 0 ? (
           <TodayEntries entries={entries} labels={labels} listProps={editing.listProps} now={now} />
         ) : (
@@ -275,7 +296,7 @@ type HistoryViewProps = {
 function HistoryView(props: HistoryViewProps) {
   const timeZone = useTimeZone()
   const today = useToday(timeZone, props.initial?.today)
-  if (today === null) return <HistoryLoading />
+  if (today === null) return <HistoryLoading range={props.query.range ?? undefined} />
   return <HistoryPeriod {...props} today={today} />
 }
 
@@ -422,7 +443,7 @@ function HistoryPeriod({
       </HistoryHeading>
       <PeriodPicker range={range} today={today} onRangeChange={setRange} />
       {all === null ? (
-        loading
+        <HistoryEntriesLoading range={range} today={today} />
       ) : (
         // Dimmed while the period picked loads; inert, so nothing in another period is edited by
         // mistake. Its gap is the page's, so it lays out as if it weren't there.

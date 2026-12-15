@@ -1466,6 +1466,88 @@ a[data-slot="button"] {
   }
 }
 
+/* The skeletons come in after a moment, fading, so a load quicker than that shows none: a flash
+   of faint bars would be more to the eye than the wait. */
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
+:where(.skeleton, .period-placeholder),
+.skeleton-bar:not(.skeleton .skeleton-bar) {
+  animation: skeleton-in 200ms ease-out 150ms both;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+
+/* The entries and History's summary while they load (components/skeleton.tsx): faint bars in
+   the real parts' boxes. A bar is a line of text tall, with its faint band painted in the middle
+   of it, so its line is as tall as the text's would be, inline or as a flex item. */
+.skeleton-bar {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+
+  /* A zero-width space, which gives the box its line's height. */
+  &::before {
+    content: "\200b";
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 0.75em;
+    translate: 0 -50%;
+    border-radius: 9999px;
+    background: var(--ui-muted);
+  }
+}
+
+.skeleton-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--ui-muted);
+}
+
+.skeleton {
+  & .history-chart-item {
+    display: block;
+  }
+
+  & .history-label-bar {
+    background: var(--ui-muted);
+  }
+
+  & .history-label-bar[data-previous] {
+    opacity: 1;
+  }
+}
+
+/* A day's name and total, where the real ones' button puts them. */
+.skeleton-day-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 1.75rem;
+  padding-inline-end: 0.5rem;
+}
+
+/* The date's length: long, then short on phones, as the real one. */
+.skeleton-day-name {
+  width: 11.5rem;
+
+  @media (max-width: 30rem) {
+    width: 5rem;
+  }
+}
+
 .period-title {
   flex: 1;
   text-align: center;

@@ -228,11 +228,11 @@ function HistorySummary({
             const bar = (
               <span className="history-bar" style={{ height: `${(barTotal / tallest) * 100}%` }}>
                 {barTotal > 0
-                  ? laneLabels.map((label) => {
+                  ? laneLabels.map((label, lane) => {
                       const ms = parts.get(label.id) ?? 0
                       return (
                         <span
-                          key={label.id}
+                          key={lane}
                           className="history-bar-lane"
                           data-empty={ms === 0 ? "" : undefined}
                           style={{ height: `${(ms / barTotal) * 100}%`, backgroundColor: label.color }}
@@ -255,8 +255,11 @@ function HistorySummary({
               </span>
             )
             return (
+              // Keyed by place, as the lanes, the key and the label rows are: a new period, or a
+              // new order, fills the same boxes rather than moving them about, which reads as a
+              // layout shift once the new period took a moment to load.
               <li
-                key={bucket.key}
+                key={index}
                 className="history-chart-item"
                 data-today={bucket.kind !== "month" && inRange(today, [bucket.from, bucket.to]) ? "" : undefined}
                 data-future={future ? "" : undefined}
@@ -293,8 +296,8 @@ function HistorySummary({
       {total > 0 && laneLabels.length > 0 ? (
         // Which lane is which; the list below names them all, so it's for the eye only.
         <p className="history-lanes-key" aria-hidden="true">
-          {laneLabels.map((label) => (
-            <span key={label.id}>
+          {laneLabels.map((label, lane) => (
+            <span key={lane}>
               <LabelDot color={label.color} />
               {label.name}
             </span>
@@ -316,12 +319,12 @@ function HistorySummary({
             ) : null}
           </div>
           <ul aria-label="Time by label" className="history-label-list">
-            {rows.map((label) => {
+            {rows.map((label, row) => {
               const ms = current.get(label.id) ?? 0
               const was = before?.get(label.id) ?? 0
               const on = labelIds.includes(label.id)
               return (
-                <li key={label.id}>
+                <li key={row}>
                   <Toggle
                     className="history-label"
                     pressed={on}

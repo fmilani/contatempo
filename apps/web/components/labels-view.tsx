@@ -110,7 +110,7 @@ function LabelsHeading() {
   )
 }
 
-// A label's row: its color, which opens the eight colors; its name, which edits in place, Enter
+// A label's row: its color, which opens the sixteen colors; its name, which edits in place, Enter
 // saving and Escape putting it back; what it's on; and the bin.
 function LabelRow({
   label,

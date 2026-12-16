@@ -49,6 +49,10 @@ export type Api = {
   deleteEntry(id: string): Promise<void>
 }
 
+// The colors a label can have, and that new ones take in turn. The first eight are the ones labels
+// had from the start. The other eight were each picked from Tailwind's palette as the one furthest
+// from every color before it, as people see color (OKLab), among shades that show as a dot on
+// both the light and the dark page, so no two are easily confused.
 export const LABEL_COLORS = [
   "#2563eb",
   "#16a34a",
@@ -58,6 +62,14 @@ export const LABEL_COLORS = [
   "#0891b2",
   "#db2777",
   "#65a30d",
+  "#166534",
+  "#a78bfa",
+  "#8b5a2b",
+  "#34d399",
+  "#eab308",
+  "#38bdf8",
+  "#d946ef",
+  "#f472b6",
 ]
 
 const PAGE = 1000

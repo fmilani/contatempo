@@ -2191,7 +2191,7 @@ a[data-slot="button"] {
   display: contents;
 }
 
-/* The label's color as a dot, which opens the eight colors. */
+/* The label's color as a dot, which opens the sixteen colors. */
 .labels-swatch {
   display: grid;
   place-items: center;

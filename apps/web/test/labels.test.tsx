@@ -64,7 +64,7 @@ test("a label's dot opens the colors, and one picked recolors it", async () => {
   await user.click(screen.getByRole("button", { name: "Color of fix" }))
   const colors = await screen.findByRole("listbox", { name: "Colors" })
   const options = within(colors).getAllByRole("option")
-  expect(options).toHaveLength(8)
+  expect(options).toHaveLength(16)
   await user.click(options[1])
   await waitFor(() => expect(labels().find((label) => label.id === "fix")?.color).toBe("#16a34a"))
 })

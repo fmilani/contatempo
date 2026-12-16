@@ -134,6 +134,13 @@ test("each day's bar has a lane per top label, each at its full time, an entry c
   expect(summary.getByText(/counts toward each of them/)).toBeTruthy()
 })
 
+// The labels are managed on their own page, which By label links to, as the account menu does.
+test("By label links to the Labels page", () => {
+  renderSummary([{ ...running, endedAt: new Date(start + 30 * 60_000).toISOString() }], [work], start + 60 * 60_000)
+  const manage = within(screen.getByRole("region", { name: "Summary" })).getByRole("link", { name: "Manage labels" })
+  expect(manage.getAttribute("href")).toBe("/labels")
+})
+
 test("without any time, the summary has no chart and no labels", () => {
   renderSummary([], [work], start)
   const summary = within(screen.getByRole("region", { name: "Summary" }))

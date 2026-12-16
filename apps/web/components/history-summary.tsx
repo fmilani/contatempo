@@ -13,6 +13,7 @@ import {
 import { dateKey, durationOf, formatDuration, type DayRange } from "@/lib/time"
 import { Button } from "@ui-sdk/react/button"
 import { Toggle } from "@ui-sdk/react/toggle"
+import Link from "next/link"
 import { LabelDot } from "./label-picker"
 
 type Props = {
@@ -312,11 +313,21 @@ function HistorySummary({
               By label
               {before ? <span className="history-caption-aside"> · vs {compareName}</span> : null}
             </h2>
-            {labelIds.length > 0 ? (
-              <Button className="history-clear" onClick={onClearLabels}>
-                Show all
+            <div className="history-labels-actions">
+              {labelIds.length > 0 ? (
+                <Button className="history-clear" onClick={onClearLabels}>
+                  Show all
+                </Button>
+              ) : null}
+              {/* Where the labels are renamed, recolored and deleted, also in the account menu. */}
+              <Button
+                className="history-clear history-manage"
+                render={<Link href="/labels" prefetch />}
+                aria-label="Manage labels"
+              >
+                Manage
               </Button>
-            ) : null}
+            </div>
           </div>
           <ul aria-label="Time by label" className="history-label-list">
             {rows.map((label, row) => {

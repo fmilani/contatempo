@@ -1786,6 +1786,22 @@ a[data-slot="button"] {
   padding: 0 0.25rem 0.25rem;
 }
 
+/* Show all, while labels are picked, and Manage, which opens the Labels page. */
+.history-labels-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 0.875rem;
+}
+
+/* Manage is a way out, not a filter: quieter than Show all. */
+.history-clear.history-manage {
+  color: var(--ui-muted-foreground);
+
+  &:hover {
+    color: var(--ui-foreground);
+  }
+}
+
 .history-clear {
   height: auto;
   padding: 0;

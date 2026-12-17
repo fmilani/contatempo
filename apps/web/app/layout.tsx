@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: { default: "contatempo", template: "%s · contatempo" },
-  description: "A simple time tracker.",
+  description: "A time tracker.",
 };
 
 // The page reaches under the iPhone's home bar, so the tab bar can sit just above it.

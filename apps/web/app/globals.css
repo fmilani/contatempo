@@ -1960,7 +1960,9 @@ a[data-slot="button"] {
   }
 }
 
-/* On the home page, only the account menu: no frosted bar behind it, as nothing scrolls under. */
+/* On the home page, only the account menu: no frosted bar behind it, as nothing scrolls under.
+   The empty bar lets clicks through to the page, but the menu's button and what it opens take
+   them: the opened menu is rendered inside the header, so it would otherwise let them through too. */
 .app-header[data-bare] {
   border-bottom-color: transparent;
   background: none;
@@ -1969,7 +1971,8 @@ a[data-slot="button"] {
   animation: none;
   pointer-events: none;
 
-  & .account-trigger {
+  & .account-trigger,
+  & [data-slot="popover-content"] {
     pointer-events: auto;
   }
 }

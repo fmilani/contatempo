@@ -16,7 +16,45 @@ const title = (t: Tools) => t.evaluate<string>("document.title")
 const text = (t: Tools, selector: string) =>
   t.evaluate<string | null>(`document.querySelector(${JSON.stringify(selector)})?.textContent ?? null`)
 
+// Presses what's at a point with the mouse, as a person does: what's under the pointer gets it,
+// so something drawn over the control, or letting clicks through, is caught.
+function pointerPress(t: Tools, selector: string, text: string) {
+  const at = t.evaluate<[number, number] | null>(`(() => {
+    const target = [...document.querySelectorAll(${JSON.stringify(selector)})]
+      .find((el) => el.checkVisibility() && el.textContent.trim() === ${JSON.stringify(text)})
+    if (!target) return null
+    const box = target.getBoundingClientRect()
+    return [Math.round(box.x + box.width / 2), Math.round(box.y + box.height / 2)]
+  })()`)
+  if (!at) return false
+  t.browser("mouse", "move", String(at[0]), String(at[1]))
+  t.browser("mouse", "down")
+  t.browser("mouse", "up")
+  return true
+}
+
+// The account menu's theme, on a page: open the menu, press Dark, then System, with the mouse.
+async function themeToggles(t: Tools, path: string) {
+  // Opened as a link would: the home page has no page tools, which t.open waits for.
+  t.evaluate(`(() => { location.assign(${JSON.stringify(path)}); return 1 })()`)
+  await t.sleep(3500)
+  const scheme = () => t.evaluate<string | null>(`document.documentElement.getAttribute("data-color-scheme")`)
+  t.evaluate(`(() => { document.querySelector(".account-trigger")?.click(); return 1 })()`)
+  await t.sleep(600)
+  const dark = pointerPress(t, "[role=radio]", "Dark")
+  await t.sleep(400)
+  const darkened = scheme()
+  pointerPress(t, "[role=radio]", "System")
+  await t.sleep(400)
+  t.check(`the account menu's theme changes on ${path}`, dark && darkened === "dark" && scheme() === "system", { darkened, now: scheme() })
+  t.browser("press", "Escape")
+}
+
 export async function run(t: Tools) {
+  // The theme, from the account menu, on the home page, whose header lets clicks through, and in the app.
+  await themeToggles(t, "/")
+  await themeToggles(t, "/today")
+
   // Today: signed in, empty, the timer idle.
   await t.open("/today")
   t.check("Today's title", title(t) === "Today · contatempo", title(t))
